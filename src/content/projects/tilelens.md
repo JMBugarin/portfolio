@@ -1,19 +1,20 @@
 ---
 title: TileLens
-description: Reads a tile-game board off the screen and previews the best word plays, locally, in milliseconds.
-techStack: [Python, OpenCV, NumPy, PySide6, PyObjC, DAWG, pytest]
-githubUrl: https://github.com/JMBugarin/tilelens
-category: Computer vision and search
-stat: 2.2 ms median search
 order: 2
-problem: Finding the best play in a tile game means searching every legal placement of a rack against a 200,000-word list, which is easy for a computer and hopeless to do by eye in a 60-second turn. The hard part is the input. Tools that need the board typed in by hand are too slow, and a tool that reads pixels will sometimes misread a tile and quietly suggest a play that doesn't exist.
+letter: 8
+short: finds the best play on a word-game board
+description: Reads a word-game board off the screen and draws the best plays on top of it. Everything runs on the laptop, with no network requests.
+result:
+  value: 2.2 ms
+  label: median search on a mid-game 13x13 board with a 204k-word list.
+stack: [Python, OpenCV, NumPy, PySide6, PyObjC, pytest]
+code: https://github.com/JMBugarin/tilelens
+art:
+  scene: tilelens
+  alt: A magnifying glass over a paper word-game board. TILE and PLAY cross on the board, and TOY is suggested in blue.
+  caption: TILE and PLAY are on the board. TOY is the suggestion.
+problem: Finding the best play in a tile game means searching every legal placement of a rack against a 200,000-word list, which is easy for a computer and hopeless to do by eye in a 60-second turn. The hard part is the input. Tools that need the board typed in by hand are too slow, and a tool that reads pixels will sometimes misread a tile and suggest a play that doesn't exist.
 solution: TileLens watches the screen, finds and reads the board, and waits until a position agrees across three frames before it trusts it. Tiles it can't read are flagged instead of guessed, and a directed word graph (DAWG) searches the rest in a separate process. The top plays show up as ghost tiles over the live game. Frames stay in memory, with no network requests at run time.
-next:
-  - "Look past this turn: rack-leave evaluation and opponent modeling, since it only maximizes the current turn's score today."
-  - "Let it learn the game's real dictionary, so rejected words get blocked and missing valid words get allowed."
-  - "Add more games through the profile format, instead of one game's colors and layout."
-  - "Support Windows and Linux capture. It runs on macOS and Apple silicon only."
-  - "Test on more machines, Discord's own fullscreen, and blank tiles, none of which were seen in live testing."
 results:
   - "2.2 ms median search on mid-game 13x13 boards with a 204k-word list. That measures search only, not the whole screen-to-overlay loop."
   - "99.9 to 100% of squares read on synthetic boards across five themes, with zero silent errors."
@@ -31,6 +32,12 @@ struggles:
     fix: "TileLens reads a value per tile and falls back to the letter's own value when it can't. It matched the game's score on a real game (90 after three turns, and 11 for a play the plain values scored 8)."
   - issue: "Searches on real boards were slow. On the grown Discord board with two blanks in the rack, one search took about 640 ms, the slowest step in the live loop."
     fix: "I added branch and bound: for each row the search precomputes an overestimate of what the rest of a word could still score and skips branches that can't reach the current top three, plus a capped cache of cross-check letter sets. That board now takes 187 ms. A frozen copy of the old search and the brute-force solver pin the exact placements, scores and tie order."
+next:
+  - "Look past this turn: rack-leave evaluation and opponent modeling, since it only maximizes the current turn's score today."
+  - "Let it learn the game's real dictionary, so rejected words get blocked and missing valid words get allowed."
+  - "Add more games through the profile format, instead of one game's colors and layout."
+  - "Support Windows and Linux capture. It runs on macOS and Apple silicon only."
+  - "Test on more machines, Discord's own fullscreen, and blank tiles, none of which were seen in live testing."
 media:
   - kind: video
     group: demo
@@ -70,14 +77,14 @@ media:
     width: 1600
     height: 1012
 ---
-## Decisions
+### Decisions
 
 - **Correctness before coverage.** Unclear tiles are flagged and search works around them. A valid play can be missed until the doubt is resolved.
 - **Never show stale results.** Any movement clears the preview right away, so a suggestion can't drift off its board.
 - **One turn, done well.** Interrupted searches are labeled "best found so far".
 - **Local only.** The overlay is excluded from its own captures.
 
-## Limits
+### Limits
 
 - macOS on Apple silicon only, tested live on one machine.
 - A side project for practice and learning. It is not meant for ranked play and is not affiliated with any game.

@@ -1,26 +1,29 @@
 ---
 title: Classmap
-description: Your UC Santa Cruz class schedule on a campus map, with walking and bus directions to the door nearest each room.
-techStack: [Flutter, Dart, Riverpod, Swift, TypeScript, React, MapLibre, Tesseract.js]
-githubUrl: https://github.com/JMBugarin/ucsc-campus-router-v2
-liveUrl: https://jmbugarin.github.io/ucsc-campus-router-v2/
-category: Mobile and maps
-stat: 87 of 87 classrooms resolved
 order: 3
+letter: 3
+short: your class schedule on the campus map
+description: Puts a UC Santa Cruz class schedule on a campus map, with walking and bus directions that end at the door nearest each room.
+result:
+  value: 87 of 87
+  label: official classrooms resolve to a building, a room and a position.
+stack: [Flutter, Dart, Swift, TypeScript, React, MapLibre, React Native]
+code: https://github.com/JMBugarin/ucsc-campus-router-v2
+live:
+  label: Open the map
+  url: https://jmbugarin.github.io/ucsc-campus-router-v2/
+art:
+  scene: classmap
+  alt: A map pin filled with paper terraces that follow the terrain of the UC Santa Cruz campus. A red line walks from Stevenson College to Baskin Engineering.
+  caption: The real terrain of campus in 13 m steps, with a walking route from Stevenson College to Baskin Engineering.
 problem: A schedule says "Baskin Engr 152" and nothing about where that is. UCSC's campus is steep and wooded, buildings go by abbreviations and nicknames, and the big map apps usually stop at the building name, if they find it at all. For a new student, finding the right room, and the right bus, is a small cost that repeats every day.
-solution: Classmap imports a schedule (paste from MyUCSC, add by hand, a photo read on the device, or an .ics file in the app), then shows each day's classes with the building, room and floor where a published UCSC source confirms it. It forgives abbreviations and typos. The Flutter app keeps all campus data on the phone, works offline with no account, and hands the walk or the bus ride to the system maps app. The web map is live and carries the same class features, plus its own directions. Routes follow the real paths, account for slope and stairs, and end at the door nearest the room. Walk and bus are compared side by side with live METRO predictions from Classmap Transit, trips from off campus are planned by bus, and every residence hall is routable, with a saved Home.
-next:
-  - "Walk the audit lists. No room has been checked on foot yet, so every room page says so, and room tips from students are checked before they show."
-  - "Try live directions and the Bus hand-off on real walks. Both are tested in browsers and simulators, not on a phone in motion."
-  - "Ship the iOS app beyond my own phone. The hosted web map is the public version for now."
-  - "Bring on-device photo import to the Android app, and test the web reader on real MyUCSC screenshots."
-  - "Add web push reminders, which need a push server, and update term dates and bus schedules each term automatically."
+solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The Flutter app keeps the campus data on the phone, works offline with no account, and hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't. A React Native port in TypeScript lives in the same repo."
 results:
-  - "87 of 87 official classrooms resolve to a building, room and position."
-  - "Routes end at the door nearest the room, a median 11 m away. The main entrance it used before was a median 20 m away, and 22 of 87 rooms were 15 m or more off."
+  - "87 of 87 official classrooms resolve to a building, a room and a position."
+  - "Routes end at the door nearest the room, a median 11 m away. The main entrance the app used before was a median 20 m away, and 22 of the 87 rooms were 15 m or more off."
   - "Routes follow the real path shapes: 2,592 of 2,594 walking edges matched. The old straight lines strayed up to 162 m from the path."
-  - "42 classroom floors confirmed from published UCSC floor plans and maps. The 45 rooms without a confirmed floor show none instead of a guess."
-  - "434 Flutter, 165 Vitest, 58 Playwright and 60 data-pipeline tests pass in CI, with iOS and Android builds."
+  - "42 classroom floors are confirmed from published UCSC floor plans and maps. The other 45 rooms show no floor instead of a guess."
+  - "CI runs 434 Flutter tests, 684 for the React Native port, 165 unit and 58 browser tests for the web map, and 60 for the data pipeline."
   - "The Dart search, schedule reader and calendar reader are pinned to recorded outputs from the original Python version, and the web map's TypeScript port is checked against the app's fixtures."
 struggles:
   - issue: "Students told me class locations weren't accurate. The web map opened the building for a room search and routed to whichever door was quickest, and the app always walked you to the main entrance."
@@ -35,6 +38,12 @@ struggles:
     fix: "I added USGS elevation to the routing graph, a grade-aware walking effort and an avoid-stairs option, and the web map now routes with those."
   - issue: "Time kept breaking things. A clock change shifted class minutes, and a new term or holiday broke the day picker."
     fix: "I count real minutes across a clock change, added regression tests around the November and March changes, moved term dates into a list of terms (with Winter and Spring 2027), and made the day-picker test time-zone proof."
+next:
+  - "Walk the audit lists. No room has been checked on foot yet, so every room page says so, and room tips from students are checked before they show."
+  - "Try live directions and the Bus hand-off on real walks. Both are tested in browsers and simulators, not on a phone in motion."
+  - "Get the app onto real phones. It has only run in simulators so far, and the hosted web map is the public version."
+  - "Bring on-device photo import to the Android app, and test the web reader on real MyUCSC screenshots."
+  - "Add web push reminders, which need a push server, and update term dates and bus schedules each term automatically."
 media:
   - kind: video
     group: demo
@@ -47,11 +56,11 @@ media:
   - kind: video
     group: demo
     src: media/classmap/classmap-web.mp4
-    poster: media/classmap/web-04-route-1600.webp
-    alt: Recording of the Classmap web map searching for places and drawing a walking route
-    caption: The web map, served locally and recorded in headless Chrome. 29 seconds.
-    width: 1920
-    height: 1080
+    poster: media/classmap/web-01-home-1600.webp
+    alt: Recording of the Classmap web map finding room BE 152, drawing the walk from Kresge College and rerouting around the stairs
+    caption: The live web map. It finds a room, walks there from Kresge College, then avoids the stairs. Recorded in headless Chrome, 23 seconds.
+    width: 1600
+    height: 900
   - kind: image
     group: interface
     src: media/classmap/ios-01-map-900.webp
@@ -119,39 +128,25 @@ media:
     group: interface
     src: media/classmap/web-01-home-1600.webp
     alt: The Classmap web map with a search box, category filters and a list of popular places.
-    caption: Web map home, with places grouped by category.
-    width: 1600
-    height: 900
-  - kind: image
-    group: interface
-    src: media/classmap/web-03-place-1600.webp
-    alt: The Classmap web map showing McHenry Library with its details card.
-    caption: A place card with aliases, classroom count and the data source.
-    width: 1600
-    height: 900
-  - kind: image
-    group: interface
-    src: media/classmap/web-04-route-1600.webp
-    alt: The Classmap web map showing a walking route from Kresge College to Jack Baskin Engineering with an avoid-stairs option.
-    caption: A walking route with an avoid-stairs option and a time estimate that accounts for slope.
+    caption: The web map, with rooms, buildings and stops in one search.
     width: 1600
     height: 900
   - kind: image
     group: interface
     src: media/classmap/web-07-route-dark-1600.webp
     alt: The Classmap web map in dark mode showing a route from Quarry Plaza to McHenry Library.
-    caption: The same routing in dark mode.
+    caption: A walking route in dark mode, drawn along the real path. December 23, 2026.
     width: 1600
     height: 900
 ---
-## Decisions
+### Decisions
 
 - **No account.** Campus data ships with the app and schedules stay on the device. The only server is Classmap Transit for live buses, and everything else works without it.
 - **Hand off navigation on the phone.** The app passes the destination to the system maps app rather than rebuilding turn-by-turn directions. The web map, with no maps app to lean on, routes itself.
 - **Be precise about verification.** Every room page says "Not checked on foot yet" until someone walks it, and a floor is shown only when a published source confirms it.
 
-## Limits
+### Limits
 
-- The iOS app is tested in the Simulator and on my own iPhone, and isn't on an app store.
+- The app has been tested in the iOS Simulator, not on a physical phone, and isn't on an app store.
 - Photo import in the app is iOS only. The web map reads photos in the browser.
 - Not affiliated with UC Santa Cruz.

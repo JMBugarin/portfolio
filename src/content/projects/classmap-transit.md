@@ -1,20 +1,23 @@
 ---
 title: Classmap Transit
-description: The backend behind Classmap's live buses. It ingests Santa Cruz METRO's realtime feed into PostgreSQL and serves departures, bus positions and alerts from an AWS server.
-techStack: [Go, PostgreSQL, Docker, AWS EC2, Caddy, k6, React]
-githubUrl: https://github.com/JMBugarin/classmap-transit
-liveUrl: https://32-188-109-110.sslip.io/v1/feed-status
-category: Backend and infrastructure
-stat: 1.65 ms p95 at 100 req/s
 order: 4
+letter: 2
+short: the service behind Classmap's live buses
+description: The Go service behind Classmap's live buses. It takes in Santa Cruz METRO's realtime feed, keeps it in PostgreSQL and says how fresh every answer is.
+result:
+  value: 1.65 ms
+  label: p95 for departures at 100 requests a second, measured inside the same AWS zone.
+stack: [Go, PostgreSQL, Docker, AWS EC2, Caddy, k6, React]
+code: https://github.com/JMBugarin/classmap-transit
+live:
+  label: Classmap web map
+  url: https://jmbugarin.github.io/ucsc-campus-router-v2/
+art:
+  scene: transit
+  alt: A paper city bus. Inside it, five coloured lines trace the METRO routes that serve the UC Santa Cruz campus.
+  caption: The five METRO routes that serve campus, drawn from the agency's published route shapes.
 problem: Classmap's web map could only show scheduled bus times, and students care about the bus that is actually coming. METRO publishes a live GTFS-Realtime feed, but a feed snapshot can arrive late, twice, out of order or malformed, and a worker that stalls mid-job could publish old data over new. The map also needs an honest answer when predictions are missing, instead of a blank list or a stale time shown as live.
-solution: A Go service polls the feed and accepts each capture, its fetch record and a job in one transaction. Workers claim jobs with leases and fencing tokens, so a worker whose lease expired can't publish. Late, duplicate, conflicting and future-dated snapshots are classified instead of applied, and the live pointer never moves backwards. Every response says whether its data is fresh, stale or unavailable, and falls back to the published schedule when predictions aren't fresh. Replays run into their own namespace with a pinned clock and give the same fingerprint for the same inputs. It has run on one EC2 instance since November 17, behind a Caddy ingress that exposes only the routes the web map needs.
-next:
-  - "Copy backups off the host automatically. Daily dumps sit on the same volume today, so a lost volume loses everything since the last manual copy."
-  - "Measure uptime, cost and real traffic. None of them have been recorded yet."
-  - "Benchmark through Caddy and TLS. The fast numbers bypass the ingress, and real users pay for TLS and their own internet path."
-  - "Sample bus occupancy during the day. The feed reports it, but it has only been checked at night."
-  - "Support a second agency, which the schema allows but nothing tests yet."
+solution: A Go service polls the feed and accepts each capture, its fetch record and a job in one transaction. Workers claim jobs with leases and fencing tokens, so a worker whose lease expired can't publish. Late, duplicate, conflicting and future-dated snapshots are classified instead of applied, and the live pointer never moves backwards. Every response says whether its data is fresh, stale or unavailable, and falls back to the published schedule when predictions aren't fresh. Replays run into their own namespace with a pinned clock and give the same fingerprint for the same inputs. I deployed it on one EC2 instance on November 17, 2026, behind a Caddy ingress that exposes only the routes the web map needs.
 results:
   - "Load test from a machine in the same AWS zone: 100 requests/s for 10 minutes, departures p95 1.64 to 1.65 ms (1.46 to 1.50 ms with the response cache), 0 errors and 0 dropped requests in all 6 runs."
   - "Without the stop index, 70% of requests hit the 5 s statement timeout on 1M rows. From my home connection the indexed p95 was 36 ms, almost all of it network."
@@ -27,6 +30,12 @@ struggles:
     fix: "The import transaction lifts the timeout for itself only. It now takes 8.9 s on the host, and the timeout still guards every API query."
   - issue: "My first remote benchmark said departures took 36 ms at p95, and I couldn't tell how much of that was the service."
     fix: "I froze a new protocol and pushed it before sending any load, then ran k6 from an instance in the host's subnet. In-zone TCP connects take about 0.3 ms, so the service's own p95 is about 1.65 ms. I deleted the load instance and its rules afterwards."
+next:
+  - "Copy backups off the host automatically. Daily dumps sit on the same volume today, so a lost volume loses everything since the last manual copy."
+  - "Measure uptime, cost and real traffic. None of them have been recorded yet."
+  - "Benchmark through Caddy and TLS. The fast numbers bypass the ingress, and real users pay for TLS and their own internet path."
+  - "Sample bus occupancy during the day. The feed reports it, but it has only been checked at night."
+  - "Support a second agency, which the schema allows but nothing tests yet."
 media:
   - kind: image
     group: interface
@@ -36,14 +45,14 @@ media:
     width: 1600
     height: 900
 ---
-## Decisions
+### Decisions
 
 - **Correctness in the database.** Acceptance, fencing and publication are transactions with row locks, so a crash or a stalled worker can't leave half a result or publish old data.
 - **Say how fresh the data is.** Every response carries fresh, stale or unavailable, computed from the feed's own time, even on a cache hit.
 - **Expose as little as possible.** The API listens on localhost. The public ingress forwards only departures, feed status, vehicles, alerts and two opt-in posts; admin and operator routes need SSH.
 - **Freeze protocols before measuring.** Each benchmark's protocol was committed before any load was sent, and the raw output is in the repo.
 
-## Limits
+### Limits
 
 - One agency and one small server, with no measured uptime, cost or traffic yet.
 - The benchmarks use synthetic data and skip the TLS ingress.

@@ -1,24 +1,29 @@
 ---
 title: Pacer
-description: Learned eviction for LLM prefix caches, tested against tuned heuristics on held-out public production traces.
-techStack: [Rust, Python, LightGBM, PyO3, MLX, GitHub Actions]
-githubUrl: https://github.com/JMBugarin/pacer
-category: Systems and ML research
-stat: Beats the best tuned heuristic in 13 of 16 cells
 order: 1
+letter: 6
+short: a learned cache policy for LLM servers
+description: Decides what to throw out when an LLM server's prefix cache fills up. A small LightGBM model predicts which blocks won't be needed again, and Pacer drops those first.
+result:
+  value: 13 of 16
+  label: cache setups where it beat the best tuned heuristic, on an hour of traffic it had never seen. It tied the other three.
+stack: [Rust, Python, LightGBM, PyO3, MLX, GitHub Actions]
+code: https://github.com/JMBugarin/pacer
+art:
+  scene: pacer
+  alt: "Bar chart built from paper bricks. Block hit ratio on the chat trace with a 2% cache: LRU 24.4%, the best earlier policy 28.0%, Pacer 30.2%, perfect foresight 55.2%."
+  caption: Block hit ratio on the chat trace with a 2% cache. One brick is one point.
+  bars:
+    - { value: 24.4%, label: LRU }
+    - { value: 28.0%, label: Best earlier policy }
+    - { value: 30.2%, label: Pacer }
+    - { value: 55.2%, label: Perfect foresight }
 problem: An LLM server keeps the computed state for repeated prompt prefixes (the KV cache) so the next request can skip that work. When the cache fills, something has to go. Throw out a block someone is about to ask for and the server does the work twice. Standard rules like LRU only look at recency, and know nothing about how chat, API, coding and reasoning traffic differ.
-solution: Pacer asks a sharper question about every candidate block, will it be used again soon, and answers with a small LightGBM model trained per workload. The policy samples 32 evictable blocks and drops the one least likely to return, at 49 to 230 ns per eviction. I tested it on four public Alibaba Qwen traces against baselines I tuned myself, on an hour of traffic the model never saw.
-next:
-  - "Add a guard for distribution shift, such as a sampled shadow LRU to fall back to when the model starts losing, before one model is trusted across workloads."
-  - "Score blocks by compute saved instead of reuse probability. The first experiment leads on chat at small caches but costs hit ratio, so the blend needs more work."
-  - "Try traces that carry request content, like tool calls and system-prompt identity, which should make conversation continuation more predictable."
-  - "Model CPU or SSD offload tiers, where a miss costs different amounts for different blocks."
-  - "Replace the laptop replay (0.6B model, synthetic and replayed requests) with a real serving setup to measure time to first token at scale."
-  - "Check exact cached output on other MLX versions and devices. The row thresholds were calibrated for one model on one Mac."
+solution: For every candidate block, Pacer asks whether it will be used again soon, and a small LightGBM model trained per workload answers. The policy samples 32 evictable blocks and drops the one least likely to return, at 49 to 230 ns per eviction. I tested it on four public Alibaba Qwen traces against baselines I tuned myself, on an hour of traffic the model never saw.
 results:
-  - "Chat trace, 2% cache, held-out hour: LRU 24.36%, S3-FIFO 26.26%, ATC'25 27.97%, Pacer 30.19% hit ratio. The offline-optimal Belady policy reaches 55.16%."
+  - "Chat trace, 2% cache, held-out hour: LRU 24.36%, the ATC'25 policy 27.97%, Pacer 30.19%. The offline-optimal Belady policy reaches 55.16%."
   - "Better than the best tuned heuristic in 13 of 16 trace and size cells, tied in 3, worse in 0."
-  - "A live replay on a laptop (0.6B model through MLX) cut mean time to first token by 1.2% against LRU (95% CI 0.1 to 2.4%). Small, but it checks the mechanics end to end."
+  - "A live replay on a laptop (0.6B model through MLX) cut mean time to first token by 1.2% against LRU (95% CI 0.1 to 2.4%). The gain is small. The run was there to check the mechanics end to end."
   - "Frozen serving run (protocol v4): Pacer was 0.37 to 0.44 ms faster than LRU in mean time to first token in all four paired repeats, about 2.5%. All 664 served cache hits were bitwise equal to a full prefill."
   - "14 Rust tests and 462 Python tests pass in CI."
 struggles:
@@ -32,6 +37,13 @@ struggles:
     fix: "I only credit decode-completed blocks when the follow-up is long enough to contain the answer verbatim, which changed 319 of 1,200 thinking follow-ups for every policy. ARC got lazy heaps and now runs in seconds with identical results."
   - issue: "A cached prefill didn't always match a full one. It picked the same next token only 97.5% of the time, and my first serving benchmark showed Pacer slower than LRU by 3.6 to 5.0 ms."
     fix: "Two causes. MLX picks its quantized matmul kernel by row count, so a short cached suffix rounded differently from a long prefill. An exact-output mode pads each matmul to its calibrated row-stable size, and cached logits now match bit for bit. The slowdown came from my harness, which ran an extra cached forward on every hit, so more hits cost more. On a new frozen run with both fixed, Pacer was ahead of LRU in every repeat."
+next:
+  - "Add a guard for distribution shift, such as a sampled shadow LRU to fall back to when the model starts losing, before one model is trusted across workloads."
+  - "Score blocks by compute saved instead of reuse probability. The first experiment leads on chat at small caches but costs hit ratio, so the blend needs more work."
+  - "Try traces that carry request content, like tool calls and system-prompt identity, which should make conversation continuation more predictable."
+  - "Model CPU or SSD offload tiers, where a miss costs different amounts for different blocks."
+  - "Replace the laptop replay (0.6B model, synthetic and replayed requests) with a real serving setup to measure time to first token at scale."
+  - "Check exact cached output on other MLX versions and devices. The row thresholds were calibrated for one model on one Mac."
 media:
   - kind: video
     group: demo
@@ -63,14 +75,14 @@ media:
     width: 1040
     height: 448
 ---
-## Decisions
+### Decisions
 
 - **A hard baseline.** I tune every baseline on validation data and compare against the best one per cell, picked with hindsight. That favors the baselines on purpose, so a weak default can't make the result look good.
 - **Honest splits.** Train on minutes 0 to 45, choose settings on 45 to 60, report the second hour, and log every extra look at the test hour.
 - **Success criteria first.** I wrote them before the build and published the misses.
 - **An executable spec.** A Python reference simulator checks the Rust one.
 
-## Limits
+### Limits
 
 - Trace-driven simulation, not a production deployment.
 - Two hours per trace and one temporal split; models are per workload and don't transfer.
