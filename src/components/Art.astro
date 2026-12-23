@@ -1,0 +1,32 @@
+---
+import { Image } from 'astro:assets'
+import type { CollectionEntry } from 'astro:content'
+import { art } from '../data/art'
+
+interface Props {
+  project: CollectionEntry<'projects'>
+  sizes: string
+  alt?: string
+  eager?: boolean
+}
+const { project, sizes, alt = '', eager = false } = Astro.props
+const { scene, bars } = project.data.art
+const image = art(scene)
+const widths = [480, 800, 1200, 1600].filter((width) => width < image.width).concat(image.width)
+---
+
+<div class:list={['art', bars && 'art-chart']} style={`view-transition-name: art-${project.id}`}>
+  <Image src={image} alt={alt} widths={widths} sizes={sizes} format="avif" quality={62} loading={eager ? 'eager' : 'lazy'} />
+  {
+    bars && (
+      <dl class="bars">
+        {bars.map(({ value, label }) => (
+          <div>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
+</div>

@@ -14,23 +14,31 @@ const media = z.object({
 })
 
 const projects = defineCollection({
-  loader: glob({ pattern: '**/*.md', base: './src/content/projects' }),
+  loader: glob({ pattern: '*.md', base: './src/content/projects' }),
   schema: z.object({
     title: z.string(),
+    order: z.number(),
+    /** Position in JOSHUABUGARIN of the letter that opens this project. */
+    letter: z.number().int().min(0).max(12),
+    /** Finishes the sentence "Pacer, ..." */
+    short: z.string(),
     description: z.string(),
-    techStack: z.array(z.string()),
-    githubUrl: z.url().optional(),
-    liveUrl: z.url().optional(),
-    category: z.string().optional(),
-    stat: z.string().optional(),
-    order: z.number().default(99),
+    result: z.object({ value: z.string(), label: z.string() }),
+    stack: z.array(z.string()),
+    code: z.url(),
+    live: z.object({ label: z.string(), url: z.url() }).optional(),
+    art: z.object({
+      scene: z.string(),
+      alt: z.string(),
+      caption: z.string(),
+      bars: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+    }),
     problem: z.string(),
     solution: z.string(),
-    next: z.array(z.string()).min(1),
-    results: z.array(z.string()).default([]),
+    results: z.array(z.string()).min(1),
     struggles: z.array(z.object({ issue: z.string(), fix: z.string() })).default([]),
+    next: z.array(z.string()).default([]),
     media: z.array(media).default([]),
-    mediaNote: z.string().optional(),
   }),
 })
 

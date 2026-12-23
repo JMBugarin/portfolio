@@ -1,25 +1,18 @@
 ---
 import '@fontsource-variable/ibm-plex-sans/wght.css'
-import '@fontsource/ibm-plex-mono/400.css'
-import '@fontsource/ibm-plex-mono/500.css'
-import '@fontsource/instrument-serif/400.css'
-import '@fontsource/instrument-serif/400-italic.css'
-import '@fontsource-variable/caveat/wght.css'
-import '@fontsource/gochi-hand/400.css'
-import '../styles/global.css'
+import '@fontsource/gasoek-one/latin-400.css'
+import plex from '@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2?url'
+import gasoek from '@fontsource/gasoek-one/files/gasoek-one-latin-400-normal.woff2?url'
 import Nav from '../components/Nav.astro'
-import ResumeViewer from '../components/ResumeViewer.astro'
 import { href } from '../data/site'
+import '../styles/site.css'
 
 interface Props {
   title: string
   description: string
 }
 const { title, description } = Astro.props
-const ogImage = new URL(href('og.jpg'), Astro.site).href
-const canonical = new URL(Astro.url.pathname, Astro.site).href
-const ticksX = Array.from({ length: 10 }, (_, i) => i)
-const ticksY = Array.from({ length: 40 }, (_, i) => i)
+const absolute = (path: string) => new URL(path, Astro.site).href
 ---
 
 <!doctype html>
@@ -29,51 +22,48 @@ const ticksY = Array.from({ length: 40 }, (_, i) => i)
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#e9e5dc" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f8fc" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c1130" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={ogImage} />
+    <meta property="og:url" content={absolute(Astro.url.pathname)} />
+    <meta property="og:image" content={absolute(href('og.jpg'))} />
     <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="627" />
-    <meta property="og:image:alt" content="Joshua Bugarin's portfolio: project photos and notes pinned to a green cutting mat" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The name Joshua Bugarin cut out of white paper, with a paper Santa Cruz behind the letters" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="canonical" href={canonical} />
+    <link rel="canonical" href={absolute(Astro.url.pathname)} />
     <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
+    <link rel="preload" href={plex} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={gasoek} as="font" type="font/woff2" crossorigin />
     <script is:inline>
-      ;(function () {
-        var view
-        try {
-          var asked = new URLSearchParams(location.search).get('view')
-          if (asked === 'list' || asked === 'mat') localStorage.setItem('view', asked)
-          view = localStorage.getItem('view')
-        } catch (e) {}
-        document.documentElement.dataset.view = view === 'list' ? 'list' : 'mat'
-        document.documentElement.classList.add('intro')
-      })()
+      // A saved choice beats the system setting, so point every prefers-color-scheme query at it.
+      function applyLights(choice) {
+        const root = document.documentElement
+        if (choice) root.dataset.lights = choice
+        if (!root.dataset.lights) return
+        for (const el of document.querySelectorAll('[media*="prefers-color-scheme"], [data-media]')) {
+          el.dataset.media ??= el.getAttribute('media')
+          const wants = el.dataset.media.includes('dark') ? 'off' : 'on'
+          const query = wants === root.dataset.lights ? '(min-width: 0)' : '(max-width: 0)'
+          el.setAttribute('media', el.dataset.media.replace(/\(prefers-color-scheme: \w+\)/, query))
+        }
+      }
+      document.documentElement.classList.add('js')
+      try {
+        applyLights(localStorage.lights)
+      } catch {}
     </script>
-    <noscript><style>.view-toggle { display: none }</style></noscript>
+    <slot name="head" />
   </head>
   <body>
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip" href="#main">Skip to content</a>
     <Nav />
-    <main id="main" class="drafting-container">
-      <div class="engineering-mat">
-        <div class="ruler ruler-x mat-only" aria-hidden="true">
-          {ticksX.map((i) => <span style={`left:${i * 160}px`}>{i * 5}</span>)}
-        </div>
-        <div class="ruler ruler-y mat-only" aria-hidden="true">
-          {ticksY.map((i) => <span style={`top:${i * 160}px`}>{i * 5}</span>)}
-        </div>
-        <p class="mat-print mat-only" aria-hidden="true">Self-healing cutting mat · 1 sq = 1 cm · A1</p>
-        <slot />
-      </div>
-    </main>
-    <ResumeViewer />
+    <main id="main"><slot /></main>
+    <slot name="after" />
     <script>
-      import '../scripts/mat'
-      import '../scripts/drag'
+      import '../scripts/site'
     </script>
   </body>
 </html>
