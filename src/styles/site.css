@@ -793,6 +793,11 @@ footer {
   :root {
     scroll-behavior: smooth;
   }
+  .nav,
+  .hero,
+  .project > header {
+    overflow-anchor: none; /* after a reload, Chrome would scroll along with the arrival */
+  }
   .fresh :is(.nav, .pitch p, .pitch .actions, .project > header .wrap) {
     animation: arrive 1s var(--out) backwards;
   }

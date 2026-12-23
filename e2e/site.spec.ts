@@ -76,6 +76,17 @@ test('the scene arrives on a fresh visit and is simply there on the way back', a
   await expect(page.locator('html')).not.toHaveClass(/fresh/)
 })
 
+test('a reload at the top stays at the top, with the projects out of focus', async ({ page }) => {
+  for (const path of ['/projects/pacer/', '/']) {
+    await page.goto(path)
+    await page.waitForTimeout(1200) // until everything has arrived
+    await page.reload()
+    await page.waitForTimeout(600)
+    expect(await page.evaluate(() => scrollY), path).toBe(0)
+  }
+  expect(await veiled(page)).toBe(true)
+})
+
 test('every internal link and file resolves', async ({ page, request }) => {
   const found = new Set<string>()
   for (const path of pages) {
