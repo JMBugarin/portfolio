@@ -242,38 +242,34 @@ type Pass = { program: WebGLProgram; at: Uniforms }
 type Row = [string, number][]
 
 interface Shot {
-  /** Half of the visible width at the letters. */
-  half: number
+  /** What the still picture shows: half its width as a tangent, and how far down the horizon is. */
+  still: { across: number; horizon: number }
   eye: [height: number, distance: number]
-  /** Where the horizon sits, from the bottom up. */
-  horizon: number
   rows: { letters: Row; z: number; scale: number }[]
   lighthouse: [x: number, z: number]
   moon: [side: number, up: number]
-  boat: { z: number; scale: number }
+  boat: { x: number; z: number; scale: number }
 }
 
 const shots: Record<'wide' | 'tall', Shot> = {
   wide: {
-    half: 8.1,
+    still: { across: 0.58, horizon: 0.235 / 0.44 },
     eye: [2.1, 20],
-    horizon: 0.5,
     rows: [{ letters: model.rows.joshuabugarin as Row, z: 0, scale: 1 }],
     lighthouse: [11, -20],
     moon: [-0.21, 0.135],
-    boat: { z: -27, scale: 0.95 },
+    boat: { x: -5.3, z: -27, scale: 0.95 },
   },
   tall: {
-    half: 3.75,
+    still: { across: 3.75 / 14, horizon: 0.4 },
     eye: [5, 14],
-    horizon: 0.6,
     rows: [
       { letters: model.rows.joshua as Row, z: -7, scale: 1.6 },
       { letters: model.rows.bugarin as Row, z: 0, scale: 1 },
     ],
     lighthouse: [4, -24],
-    moon: [-0.13, 0.16],
-    boat: { z: -40, scale: 0.95 },
+    moon: [-0.13, 0.115],
+    boat: { x: -4.1, z: -40, scale: 0.95 },
   },
 }
 
@@ -384,7 +380,8 @@ export interface Coast {
   resize(sharpness: number): void
 }
 
-export async function coast(canvas: HTMLCanvasElement, page: { day: number; night: number }): Promise<Coast> {
+/** The live scene. It lines up with the still picture behind it, so site.css frames both. */
+export async function coast(canvas: HTMLCanvasElement, still: HTMLImageElement, page: { day: number; night: number }): Promise<Coast> {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
   if (!context) throw new Error('WebGL2 is not available')
   const gl = context
@@ -396,6 +393,7 @@ export async function coast(canvas: HTMLCanvasElement, page: { day: number; nigh
     ]) as Promise<[Pass, Pass, Pass]>,
     load(gl),
   ])
+  if (gl.isContextLost()) throw new Error('The graphics context was lost')
   const empty = gl.createVertexArray()
   const grid = [220, 130] as const
 
@@ -411,10 +409,11 @@ export async function coast(canvas: HTMLCanvasElement, page: { day: number; nigh
     const scale = Math.min(devicePixelRatio, 2) * sharpness
     canvas.width = Math.round(width * scale)
     canvas.height = Math.round(height * scale)
-    shot = width > height ? shots.wide : shots.tall
-    const across = shot.half / shot.eye[1]
+    shot = still.offsetWidth > still.offsetHeight ? shots.wide : shots.tall
+    const across = (shot.still.across * width) / still.offsetWidth
     const upright = (across * height) / width
-    lens = [across, upright, upright * (1 - 2 * shot.horizon), (2 * across) / canvas.width]
+    const horizon = (still.offsetTop + still.offsetHeight * shot.still.horizon) / height
+    lens = [across, upright, upright * (2 * horizon - 1), (2 * across) / canvas.width]
 
     const [w, h] = [canvas.width >> 1, canvas.height >> 1]
     gl.activeTexture(gl.TEXTURE1)
@@ -478,9 +477,9 @@ export async function coast(canvas: HTMLCanvasElement, page: { day: number; nigh
         }
       }
       part('coast', [lx, 0, lz], 1, 0, turn(0, 0, 0))
-      const { z, scale } = shot.boat
+      const { x, z, scale } = shot.boat
       const reach = lens[0] * (eye[2]! - z) + 2
-      const drift = ((time * 0.13 + reach * 0.75) % (reach * 2)) - reach
+      const drift = ((x + time * 0.13 + reach) % (reach * 2)) - reach
       const boat = swell(drift, z, time)
       part('sloop', [drift, boat.y, z], scale, boat.y, turn(boat.dz * 0.6, 0.35, boat.dx * 0.6 - 0.02))
       if (flip < 0) return
@@ -519,6 +518,5 @@ export async function coast(canvas: HTMLCanvasElement, page: { day: number; nigh
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
-  resize(1)
   return { draw, resize }
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import sharp from 'sharp'
 
 const projects = ['pacer', 'tilelens', 'classmap', 'classmap-transit', 'internship-radar', 'parity']
 const phone = { width: 390, height: 844 }
@@ -54,21 +55,59 @@ test('the name moves, and the button stops it', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
 })
 
-test('the scene comes back after the browser drops its graphics context', async ({ page }) => {
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
+for (const paused of [false, true]) {
+  test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
+    const problems: string[] = []
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('console', (message) => /^(warning|error)$/.test(message.type()) && problems.push(message.text()))
+    await page.goto('/')
+    const scene = page.locator('.scene')
+    const canvas = scene.locator('canvas')
+    await expect(scene).toHaveClass(/live/)
+    if (paused) await page.getByRole('button', { name: 'Pause the motion' }).click()
+    const context = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!)
+    await context.evaluate((lost) => lost.loseContext())
+    await expect(scene).not.toHaveClass(/live/)
+    await expect(scene.getByRole('img')).toBeVisible()
+    await context.evaluate((lost) => lost.restoreContext())
+    await expect(scene).toHaveClass(/live/)
+    await expect(scene.getByRole('img', { includeHidden: true })).toBeHidden()
+    expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
+    await expect(page.getByRole('button', { name: paused ? 'Play the motion' : 'Pause the motion' })).toBeVisible()
+    expect(problems.filter((text) => !text.includes('CONTEXT_LOST_WEBGL'))).toEqual([])
+  })
+}
+
+test('asking for less motion stops the scene on an open page', async ({ page }) => {
   await page.goto('/')
   const scene = page.locator('.scene')
   await expect(scene).toHaveClass(/live/)
-  const context = await scene.locator('canvas').evaluateHandle((canvas: HTMLCanvasElement) => canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!)
-  await context.evaluate((lost) => lost.loseContext())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(scene).not.toHaveClass(/live/)
-  await expect(scene.getByRole('img')).toBeVisible()
-  await context.evaluate((lost) => lost.restoreContext())
+  await expect(page.locator('.motion')).toBeHidden()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(scene).toHaveClass(/live/)
-  await expect.poll(async () => (await scene.locator('canvas').screenshot()).length).toBeGreaterThan(100_000)
-  expect(errors).toEqual([])
 })
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`the whole name fits in short windows, motion: ${reducedMotion}`, async ({ browser }) => {
+    const sizes = [[320, 200], [320, 480], [375, 553], [390, 664], [667, 331], [1366, 650], [1536, 600], [1920, 650]] as const
+    await Promise.all(
+      sizes.map(async ([width, height]) => {
+        const page = await browser.newPage({ viewport: { width, height }, reducedMotion })
+        await page.goto('/', { waitUntil: 'networkidle' })
+        const scene = page.locator('.scene')
+        if (reducedMotion === 'no-preference') await expect(scene).toHaveClass(/live/)
+        await page.waitForTimeout(700)
+        const box = (await scene.boundingBox())!
+        // Letters are nearly black, and only pale water may touch the bottom edge. The pause button sits at the right.
+        const strip = await page.screenshot({ fullPage: true, clip: { x: 0, y: box.y + box.height - 16, width: width * 0.8, height: 16 } })
+        expect((await sharp(strip).stats()).channels[0]!.min, `${width}x${height}`).toBeGreaterThan(180)
+        await page.close()
+      }),
+    )
+  })
+}
 
 test('reduced motion and missing WebGL keep the still picture', async ({ browser }) => {
   const calm = await browser.newPage({ reducedMotion: 'reduce' })

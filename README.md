@@ -38,7 +38,7 @@ The water is a grid that six long waves push up and down. Sixteen shorter waves 
 
 Day and night are the two ends of one number in the shaders, so the theme button can fade between them. The choice is saved in `localStorage`, and `applyTheme` points every `prefers-color-scheme` query at it. Without a saved choice the system setting decides, and the right pictures load even without JavaScript.
 
-A still picture of the scene shows first. It stays for visitors who prefer reduced motion or have no WebGL2. The scene stops when it is off screen or when you press pause, and a slow device gets fewer pixels.
+A still picture of the scene shows first. It stays for visitors who prefer reduced motion or have no WebGL2. `site.css` frames it so that the whole name fits in any window, and the live scene lines up with it. The scene stops when it is off screen or when you press pause, and a slow device gets fewer pixels.
 
 ## Change the art
 

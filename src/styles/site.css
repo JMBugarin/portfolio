@@ -166,7 +166,7 @@ button {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: clamp(0.5rem, 2vw, 1.5rem);
+  gap: clamp(0.25rem, 2vw, 1.5rem);
   height: 4.75rem;
   padding-inline: var(--gutter);
 }
@@ -183,6 +183,7 @@ button {
   text-decoration-color: currentColor;
 }
 .brand {
+  flex: none;
   border-radius: 50%;
 }
 .brand circle {
@@ -211,21 +212,33 @@ button {
   rotate: light-dark(0deg, 180deg);
 }
 
-/* The name, afloat */
+/* The name, afloat. coast.ts lines the live scene up with the still picture, so this frames both. */
 .scene {
   position: relative;
-  height: clamp(20rem, 100svh - 14.5rem, 50vw);
+  height: clamp(max(32vw, min(20rem, 56vw)), 100svh - 11rem, 50vw);
   margin-top: -4.75rem;
 }
-.scene :is(img, canvas) {
+.scene :is(picture, canvas) {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.scene img {
-  object-fit: cover;
+.scene picture {
+  overflow: clip;
   mask: linear-gradient(to top, transparent, #000 2rem);
+}
+.scene img {
+  /* Pixels per tangent. The name fills the width, as long as the lighthouse stays below the navigation. */
+  --scale: min(100vw / 0.81, (100% - 6.75rem) / 0.2415);
+  position: absolute;
+  top: calc(max(50%, 3.75rem + var(--scale) * 0.1345) - var(--scale) * 0.235);
+  left: 50%;
+  width: auto;
+  height: calc(var(--scale) * 0.44);
+  max-width: none;
+  aspect-ratio: 116 / 44;
+  translate: -50%;
 }
 .scene canvas {
   opacity: 0;
@@ -542,10 +555,12 @@ button {
 }
 @media (max-width: 700px) and (orientation: portrait) {
   .scene {
-    height: clamp(100vw, 62svh, 143vw);
+    height: clamp(120vw, 62svh, 143vw);
   }
   .scene img {
-    object-position: 50% 40%;
+    top: min((100% - 143vw) * 0.4, 100% - 135.6vw);
+    height: 143vw;
+    aspect-ratio: 100 / 143;
   }
 }
 @media (max-width: 620px) {

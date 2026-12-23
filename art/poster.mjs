@@ -8,11 +8,11 @@ const site = process.argv[2] ?? 'http://localhost:4321/'
 const root = new URL('../', import.meta.url).pathname
 const browser = await chromium.launch({ channel: 'chrome' })
 
-async function still({ width, height, scheme, after = 20 }) {
+async function still({ width, height, scheme, after = 20, css = '' }) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: scheme })
   await page.clock.install({ time: 0 })
   await page.goto(site)
-  await page.addStyleTag({ content: `.scene { height: ${height}px !important; margin: 0 !important } .nav, .scene :not(canvas) { display: none !important } .scene canvas { transition: none !important }` })
+  await page.addStyleTag({ content: `.scene { height: ${height}px !important; margin: 0 !important } .nav, .motion { display: none !important } .scene * { transition: none !important } ${css}` })
   await page.locator('.scene.live').waitFor()
   await page.clock.pauseAt(10_000)
   await page.clock.runFor(after)
@@ -22,12 +22,13 @@ async function still({ width, height, scheme, after = 20 }) {
 }
 
 await mkdir(`${root}src/assets/scene`, { recursive: true })
+const css = '.scene img { inset: 0 !important; width: 100% !important; height: 100% !important; translate: none !important }'
 await Promise.all(
   [
-    ['wide-day', { width: 1280, height: 732, scheme: 'light' }],
-    ['wide-night', { width: 1280, height: 732, scheme: 'dark' }],
-    ['tall-day', { width: 390, height: 558, scheme: 'light' }],
-    ['tall-night', { width: 390, height: 558, scheme: 'dark' }],
+    ['wide-day', { width: 1856, height: 704, scheme: 'light', css }],
+    ['wide-night', { width: 1856, height: 704, scheme: 'dark', css }],
+    ['tall-day', { width: 400, height: 572, scheme: 'light', css }],
+    ['tall-night', { width: 400, height: 572, scheme: 'dark', css }],
   ].map(async ([name, options]) => {
     const { size } = await (await still(options)).avif({ quality: 50, effort: 6, chromaSubsampling: '4:2:0' }).toFile(`${root}src/assets/scene/${name}.avif`)
     console.log(name, Math.round(size / 1024), 'KB')
