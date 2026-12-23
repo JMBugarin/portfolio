@@ -1,4 +1,4 @@
-"""Takes the mountains behind the name, and the ground under the Classmap card, from public elevation tiles.
+"""Takes the mountains behind the name from public elevation tiles.
 
     blender -b --factory-startup -P art/terrain.py
 """
@@ -14,7 +14,6 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{}/{}/{}.png'
 BAY = 36.930, -122.000  # out on the water, three kilometres south of Walton Lighthouse
-CAMPUS = 36.9915, -122.0590
 EARTH = 6371000
 
 
@@ -59,18 +58,12 @@ def offset(origin, east, north):
     return origin[0] + np.degrees(north / EARTH), origin[1] + np.degrees(east / EARTH / math.cos(math.radians(origin[0])))
 
 
-def save(name, value):
-    with open(os.path.join(HERE, f'data/{name}.json'), 'w') as f:
-        json.dump(value, f, separators=(',', ':'))
-        f.write('\n')
-
-
 bearing, distance = np.meshgrid(np.radians(np.linspace(-82, 78, 1024)), np.arange(2500, 46000, 40), indexing='ij')
 height = elevation(*offset(BAY, distance * np.sin(bearing), distance * np.cos(bearing)), 11)
 drop = distance ** 2 / (2 * EARTH * 7 / 6)  # the curve of the earth, less what the air bends back
 angle = np.degrees(np.arctan2(height - drop, distance))
 bands = {'far': (14500, 46000), 'middle': (8000, 14500), 'near': (2500, 8000)}
-save('ridge', {name: [round(float(a), 3) for a in angle[:, (distance[0] >= a) & (distance[0] < b)].max(1)] for name, (a, b) in bands.items()})
-
-east, north = np.meshgrid(np.linspace(-1300, 1300, 53), np.linspace(-1300, 1300, 53))
-save('campus', [[round(float(h), 1) for h in row] for row in elevation(*offset(CAMPUS, east, north), 13)])
+ridge = {name: [round(float(a), 3) for a in angle[:, (distance[0] >= a) & (distance[0] < b)].max(1)] for name, (a, b) in bands.items()}
+with open(os.path.join(HERE, 'data/ridge.json'), 'w') as f:
+    json.dump(ridge, f, separators=(',', ':'))
+    f.write('\n')

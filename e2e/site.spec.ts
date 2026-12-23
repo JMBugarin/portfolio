@@ -2,10 +2,14 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 import sharp from 'sharp'
 
 const projects = ['pacer', 'tilelens', 'classmap', 'classmap-transit', 'internship-radar', 'parity']
+const pages = ['/', ...projects.map((id) => `/projects/${id}/`)]
 const phone = { width: 390, height: 844 }
+const picture = /^My name in marquee letters/
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const theme = (page: Page) => page.getByRole('banner').getByRole('button')
+/** Whether the projects are still behind the blur. */
+const veiled = (page: Page) => page.locator('#projects li').first().evaluate((card) => getComputedStyle(card).filter !== 'none')
 
 test('lists the public projects in order, on matching cards', async ({ page }) => {
   await page.goto('/')
@@ -20,9 +24,86 @@ test('lists the public projects in order, on matching cards', async ({ page }) =
   await expect(page).toHaveURL(/\/projects\/classmap\/$/)
 })
 
+test('the projects come into focus on the first scroll', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeInViewport()
+  expect(await veiled(page)).toBe(true)
+  await page.mouse.move(640, 200)
+  await page.mouse.wheel(0, 60)
+  await expect.poll(() => veiled(page)).toBe(false)
+})
+
+test('section links bring projects into focus when the page cannot scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 3400 })
+  await page.goto('/')
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
+  expect(await veiled(page)).toBe(true)
+  await page.getByRole('banner').getByRole('link', { name: 'Projects' }).click()
+  await expect(page).toHaveURL(/#projects$/)
+  await expect.poll(() => veiled(page)).toBe(false)
+
+  await page.goto('about:blank')
+  await page.goto('/#projects')
+  await expect.poll(() => veiled(page)).toBe(false)
+})
+
+test('the blur stays out of print and out of the way of more contrast', async ({ page }) => {
+  await page.goto('/')
+  expect(await veiled(page)).toBe(true)
+  await page.emulateMedia({ media: 'print' })
+  expect(await veiled(page)).toBe(false)
+  await page.emulateMedia({ media: 'screen', contrast: 'more' })
+  expect(await veiled(page)).toBe(false)
+})
+
+test('the projects come into focus for the pointer and the keyboard', async ({ page }) => {
+  await page.goto('/')
+  await page.mouse.move(640, 760)
+  await expect.poll(() => veiled(page)).toBe(false)
+
+  await page.goto('/')
+  expect(await veiled(page)).toBe(true)
+  await page.locator('.cards a').first().focus()
+  await expect.poll(() => veiled(page)).toBe(false)
+})
+
+test('one click leads from the name to the projects, and from any page back to them', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('main').getByRole('link', { name: 'See my projects' }).click()
+  await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
+  await expect.poll(() => veiled(page)).toBe(false)
+
+  await page.goto('/projects/parity/')
+  await expect(page.locator('.onward .cards li')).toHaveCount(3)
+  await page.getByRole('banner').getByRole('link', { name: 'Projects' }).click()
+  await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
+  await expect.poll(() => veiled(page)).toBe(false)
+})
+
+test('the scene arrives on a fresh visit and is simply there on the way back', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveClass(/fresh/)
+  await page.locator('.cards a').first().click()
+  await expect(page.locator('html')).not.toHaveClass(/fresh/)
+  await page.getByRole('banner').getByRole('link', { name: 'Joshua Bugarin, home' }).click()
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  await expect(page.locator('html')).not.toHaveClass(/fresh/)
+})
+
+test('a reload at the top stays at the top, with the projects out of focus', async ({ page }) => {
+  for (const path of ['/projects/pacer/', '/']) {
+    await page.goto(path)
+    await page.waitForTimeout(1200) // until everything has arrived
+    await page.reload()
+    await page.waitForTimeout(600)
+    expect(await page.evaluate(() => scrollY), path).toBe(0)
+  }
+  expect(await veiled(page)).toBe(true)
+})
+
 test('every internal link and file resolves', async ({ page, request }) => {
   const found = new Set<string>()
-  for (const path of ['/', ...projects.map((id) => `/projects/${id}/`)]) {
+  for (const path of pages) {
     await page.goto(path)
     for (const url of await page.evaluate(() =>
       [...document.querySelectorAll('a[href], source[src], video[poster]')].map(
@@ -30,6 +111,7 @@ test('every internal link and file resolves', async ({ page, request }) => {
       ),
     )) {
       if (url.startsWith('/')) found.add(url.split('#')[0]!)
+      if (url.startsWith('#')) await expect(page.locator(url), `${path} ${url}`).toHaveCount(1)
     }
   }
   expect(found.size).toBeGreaterThan(20)
@@ -38,8 +120,7 @@ test('every internal link and file resolves', async ({ page, request }) => {
 
 test('the name moves, and the button stops it', async ({ page }) => {
   await page.goto('/')
-  const canvas = page.locator('.scene canvas')
-  const frame = async () => (await canvas.screenshot()).toString('base64')
+  const frame = async () => (await page.screenshot({ clip: { x: 0, y: 260, width: 1100, height: 330 } })).toString('base64')
   await expect(page.locator('.scene')).toHaveClass(/live/)
   await expect(page.locator('.scene a')).toHaveCount(0)
   const first = await frame()
@@ -47,12 +128,28 @@ test('the name moves, and the button stops it', async ({ page }) => {
   expect(await frame()).not.toBe(first)
 
   await page.getByRole('button', { name: 'Pause the motion' }).click()
-  await page.mouse.move(0, 0)
   await page.waitForTimeout(300)
   const held = await frame()
   await page.waitForTimeout(300)
   expect(await frame()).toBe(held)
   await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
+})
+
+test('pausing during the arrival still leaves the whole name in view', async ({ page }) => {
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      const button = document.querySelector<HTMLButtonElement>('.motion:not([hidden])')
+      if (!button) return
+      observer.disconnect()
+      button.click()
+    }).observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
+  await page.waitForTimeout(1000) // the scene fades in
+  // The letters are coral. Without them, this strip is blue water.
+  const { channels } = await sharp(await page.screenshot({ clip: { x: 130, y: 500, width: 440, height: 40 } })).stats()
+  expect(channels[0]!.mean - channels[2]!.mean).toBeGreaterThan(15)
 })
 
 for (const paused of [false, true]) {
@@ -68,10 +165,11 @@ for (const paused of [false, true]) {
     const context = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!)
     await context.evaluate((lost) => lost.loseContext())
     await expect(scene).not.toHaveClass(/live/)
-    await expect(scene.getByRole('img')).toBeVisible()
+    await expect(canvas).toBeHidden()
+    await expect(scene.getByRole('img', { name: picture })).toBeVisible()
     await context.evaluate((lost) => lost.restoreContext())
     await expect(scene).toHaveClass(/live/)
-    await expect(scene.getByRole('img', { includeHidden: true })).toBeHidden()
+    await expect(scene.locator('img')).toBeHidden()
     expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
     await expect(page.getByRole('button', { name: paused ? 'Play the motion' : 'Pause the motion' })).toBeVisible()
     expect(problems.filter((text) => !text.includes('CONTEXT_LOST_WEBGL'))).toEqual([])
@@ -153,8 +251,8 @@ test('asking for less motion stops the scene on an open page', async ({ page }) 
 })
 
 for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-  test(`the whole name fits in short windows, motion: ${reducedMotion}`, async ({ browser }) => {
-    const sizes = [[320, 200], [320, 480], [375, 553], [390, 664], [667, 331], [1366, 650], [1536, 600], [1920, 650]] as const
+  test(`the whole name fits in any window, motion: ${reducedMotion}`, async ({ browser }) => {
+    const sizes = [[320, 200], [320, 480], [375, 553], [390, 664], [430, 932], [667, 331], [1366, 650], [1536, 600], [1920, 650], [2560, 1300]] as const
     await Promise.all(
       sizes.map(async ([width, height]) => {
         const page = await browser.newPage({ viewport: { width, height }, reducedMotion })
@@ -163,59 +261,78 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         if (reducedMotion === 'no-preference') await expect(scene).toHaveClass(/live/)
         await page.waitForTimeout(700)
         const box = (await scene.boundingBox())!
-        // Letters are nearly black, and only pale water may touch the bottom edge. The pause button sits at the right.
-        const strip = await page.screenshot({ fullPage: true, clip: { x: 0, y: box.y + box.height - 16, width: width * 0.8, height: 16 } })
-        expect((await sharp(strip).stats()).channels[0]!.min, `${width}x${height}`).toBeGreaterThan(180)
+        // The letters are coral, and only pale sand may touch the bottom edge. The pause button sits at the right.
+        const strip = await page.screenshot({ fullPage: true, clip: { x: 0, y: box.y + box.height - 12, width: width * 0.8, height: 12 } })
+        expect((await sharp(strip).stats()).channels[2]!.min, `${width}x${height}`).toBeGreaterThan(200)
+        // Where the frame in site.css puts the top of the first row of letters
+        const frame = (await page.locator('.frame').boundingBox())!
+        const top = frame.y + frame.height * (frame.width > frame.height ? 0.66 : 0.73)
+        const pitch = (await page.locator('.pitch').boundingBox())!
+        expect(pitch.y + pitch.height, `${width}x${height}`).toBeLessThan(top)
         await page.close()
       }),
     )
   })
 }
 
-test('reduced motion and missing WebGL keep the still picture', async ({ browser }) => {
+test('reduced motion and missing WebGL get the still picture', async ({ browser }) => {
   const calm = await browser.newPage({ reducedMotion: 'reduce' })
   const plain = await browser.newPage()
   await plain.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null))
   for (const page of [calm, plain]) {
     await page.goto('/', { waitUntil: 'networkidle' })
     await expect(page.locator('.scene')).not.toHaveClass(/live/)
-    await expect(page.getByRole('img', { name: /^My name in rounded letters/ })).toBeVisible()
+    await expect(page.getByRole('img', { name: picture })).toBeVisible()
     await expect(page.locator('.motion')).toBeHidden()
     await page.close()
   }
 })
 
-test('phones download only their own still', async ({ browser }) => {
-  const page = await browser.newPage({ viewport: phone, isMobile: true, hasTouch: true })
-  const stills: string[] = []
-  page.on('request', (request) => stills.push(request.url().match(/(?:wide|tall)-(?:day|night)/)?.[0] ?? ''))
-  await page.goto('/', { waitUntil: 'networkidle' })
-  expect([...new Set(stills.filter(Boolean))]).toEqual(['tall-day'])
+test('a still downloads only when it is needed, and only the right one', async ({ browser }) => {
+  for (const [reducedMotion, wanted] of [['no-preference', []], ['reduce', ['tall-day']]] as const) {
+    const page = await browser.newPage({ viewport: phone, isMobile: true, hasTouch: true, reducedMotion })
+    const stills: string[] = []
+    page.on('request', (request) => stills.push(request.url().match(/(?:wide|tall)-(?:day|night)/)?.[0] ?? ''))
+    await page.goto('/', { waitUntil: 'networkidle' })
+    expect([...new Set(stills.filter(Boolean))]).toEqual(wanted)
+    await page.close()
+  }
+})
+
+test('one button changes the theme, and the choice beats the system setting', async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const still = () => page.locator('.scene img').evaluate((img: HTMLImageElement) => img.currentSrc)
+  await page.goto('/')
+  await expect(theme(page)).toHaveCount(1)
+  await expect(theme(page)).toHaveAccessibleName('Switch to dark theme')
+  await expect.poll(still).toMatch(/wide-day/)
+  const day = await paper()
+  await theme(page).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(still).toMatch(/wide-night/)
+  const night = await paper()
+  expect(night).not.toBe(day)
+
+  await page.goto('/projects/pacer/')
+  expect(await paper()).toBe(night)
+  await theme(page).click()
+  await page.goto('/')
+  expect(await paper()).toBe(day)
+  await expect.poll(still).toMatch(/wide-day/)
   await page.close()
 })
 
-test('one button changes the theme, and the choice beats the system setting', async ({ page }) => {
-  const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  const card = () => page.locator('.cards img').first().evaluate((img: HTMLImageElement) => img.currentSrc)
+test('the sun goes down while the page changes theme', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.cards').scrollIntoViewIfNeeded()
-  await expect(theme(page)).toHaveCount(1)
-  await expect(theme(page)).toHaveAccessibleName('Switch to dark theme')
-  const day = [await paper(), await card()]
+  await expect(page.locator('.scene')).toHaveClass(/live/)
   await theme(page).click()
+  // The transition draws the live scene over the page, so what sits on the scene needs a layer of its own.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().map(({ effect }) => (effect instanceof KeyframeEffect ? effect.pseudoElement : null)))).toContain('::view-transition-new(pitch)')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.locator('html')).not.toHaveClass(/switching/)
-  await expect.poll(card).toMatch(/pacer-night/)
-  const night = [await paper(), await card()]
-  expect(night[0]).not.toBe(day[0])
-
-  await page.goto('/projects/pacer/')
-  expect(await paper()).toBe(night[0])
-  await theme(page).click()
-  await page.goto('/')
-  expect(await paper()).toBe(day[0])
-  await page.locator('.cards').scrollIntoViewIfNeeded()
-  await expect.poll(card).toBe(day[1])
+  const sky = async () => (await sharp(await page.screenshot({ clip: { x: 500, y: 0, width: 200, height: 60 } })).stats()).channels[2]!.mean
+  await expect.poll(sky).toBeLessThan(90)
 })
 
 test('follows a dark system without being asked', async ({ browser }) => {
@@ -232,7 +349,7 @@ for (const id of projects) {
     await expect(page.locator('header .result')).toBeInViewport()
     await expect(page.locator('article > header').locator('img, picture')).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Code on GitHub' })).toHaveAttribute('href', /^https:\/\/github\.com\/JMBugarin\/[\w-]+$/)
-    for (const name of ['Results', 'Why I built it']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    for (const name of ['Results', 'Why I built it', 'More projects', 'Contact']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await page.getByText('Decisions and limits').click()
     await expect(page.locator('details[open] li').first()).toBeVisible()
     await page.evaluate(() => document.querySelectorAll('img').forEach((img) => (img.loading = 'eager')))
@@ -243,9 +360,12 @@ for (const id of projects) {
 for (const width of [320, 360, 430, 768, 1024, 1920]) {
   test(`nothing is cut off at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
-    for (const path of ['/', ...projects.map((id) => `/projects/${id}/`)]) {
+    for (const path of [...pages, '/nowhere/']) {
       await page.goto(path)
       expect(await fits(page), path).toBe(true)
+      // One row of navigation, all of it on the screen
+      const boxes = await page.locator('.nav :is(.brand, nav a, button)').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()))
+      for (const { left, right, bottom } of boxes) expect(left >= 0 && right <= width && bottom <= 88, path).toBe(true)
     }
   })
 }
@@ -255,7 +375,8 @@ test('reads and works without scripts', async ({ browser }) => {
   const page = await context.newPage()
   await page.goto('/')
   await expect(page.locator('.cards li')).toHaveCount(6)
-  await expect(page.getByRole('img', { name: /^My name in rounded letters/ })).toBeVisible()
+  expect(await veiled(page)).toBe(false)
+  await expect(page.getByRole('img', { name: picture })).toBeVisible()
   await expect(page.locator('.theme')).toBeHidden()
   await page.goto('/projects/pacer/')
   await page.getByText('What went wrong').click()
@@ -265,7 +386,7 @@ test('reads and works without scripts', async ({ browser }) => {
 
 test('the résumé is a PDF', async ({ page, request }) => {
   await page.goto('/')
-  const link = page.getByRole('main').getByRole('link', { name: 'Résumé (PDF)' })
+  const link = page.getByRole('main').getByRole('link', { name: 'Résumé' })
   await expect(link).toBeInViewport()
   const file = await request.get((await link.getAttribute('href'))!)
   expect(file.headers()['content-type']).toContain('pdf')

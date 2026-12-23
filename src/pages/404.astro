@@ -5,6 +5,7 @@ import Base from '../layouts/Base.astro'
 
 <Base title={`Page not found · ${site.name}`} description="There is no page at this address.">
   <div class="wrap missing">
+    <img src={href('favicon.svg')} alt="" width="160" height="160" />
     <h1>Nothing here</h1>
     <p class="lead">There is no page at this address. It may have moved, or the link has a typo.</p>
     <p><a class="button" href={href()}>Go to the front page</a></p>
