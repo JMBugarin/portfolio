@@ -45,16 +45,8 @@ media:
     poster: media/tilelens/discord-live-02-1600.webp
     alt: Recording of TileLens drawing suggested plays over a live Letter League game in Discord
     caption: A live Letter League game in Discord, recorded on November 11, 2026. About 50 seconds, real time. Player card blurred.
-    width: 1920
-    height: 1080
-  - kind: video
-    group: demo
-    src: media/tilelens/tilelens-demo.mp4
-    poster: media/tilelens/demo-01-1600.webp
-    alt: Recording of TileLens in demo mode playing its built-in synthetic game
-    caption: Demo mode, playing the built-in synthetic game. It needs no permissions and no real game. 58 seconds.
-    width: 1920
-    height: 1080
+    width: 1536
+    height: 972
   - kind: image
     group: interface
     src: media/tilelens/discord-live-01-1600.webp

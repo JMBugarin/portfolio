@@ -49,10 +49,10 @@ media:
     group: demo
     src: media/classmap/classmap-ios.mp4
     poster: media/classmap/ios-03-room-900.webp
-    alt: Recording of the Classmap app in the iOS Simulator searching for a room and viewing a schedule
-    caption: The app in the iOS Simulator with an invented schedule. Real time, 49 seconds.
-    width: 1080
-    height: 1920
+    alt: Recording of the Classmap app in the iOS Simulator finding room BE 152, importing a schedule and opening one of its classes on the map
+    caption: The app in the iOS Simulator with an invented schedule. Real time, 36 seconds.
+    width: 900
+    height: 1956
   - kind: video
     group: demo
     src: media/classmap/classmap-web.mp4
@@ -78,14 +78,14 @@ media:
   - kind: image
     group: interface
     src: media/classmap/ios-03-room-900.webp
-    alt: Classmap showing Jack Baskin Engineering 152 on the map with a Walk there button.
-    caption: A room on the map, with a button that hands the walk to the system maps app.
+    alt: Classmap showing Jack Baskin Engineering 152 on the map, a note about its nearest door, and Walk there and Bus buttons.
+    caption: A room on the map. Walk there and Bus open the system maps app, headed for the nearest door.
     width: 900
     height: 1957
   - kind: image
     group: interface
     src: media/classmap/ios-04-schedule-900.webp
-    alt: Classmap Schedule tab with buttons to paste from MyUCSC, import a calendar file, read a photo or add a class.
+    alt: Classmap Schedule tab with three classes, and buttons to paste from MyUCSC, import a calendar file, read a photo or add a class.
     caption: Schedule import by paste, calendar file, photo or by hand.
     width: 900
     height: 1957
@@ -99,15 +99,15 @@ media:
   - kind: image
     group: interface
     src: media/classmap/ios-06-class-on-map-900.webp
-    alt: Classmap showing Thimann Labs 101 on the map.
-    caption: A class shown on the map from the Today list.
+    alt: Classmap showing Engineering 2 192 on the map, marked Floor 1.
+    caption: A class opened from the Today list. This room's floor is confirmed, so it shows.
     width: 900
     height: 1957
   - kind: image
     group: interface
     src: media/classmap/ios-07-week-900.webp
-    alt: Classmap Week view listing each day with its class count and first start time.
-    caption: Week view, with holidays and weekends called out.
+    alt: Classmap Week view listing each day with its class count and hours.
+    caption: Week view, with each day's hours.
     width: 900
     height: 1957
   - kind: image
@@ -122,13 +122,6 @@ media:
     src: media/classmap/web-09-room-door-1600.webp
     alt: The Classmap web map showing Jack Baskin Engineering 152 with its closest mapped door, nearby rooms and a feedback prompt.
     caption: A room page with the closest door, the building's other rooms, and a prompt for students to say whether it got them there.
-    width: 1600
-    height: 900
-  - kind: image
-    group: interface
-    src: media/classmap/web-01-home-1600.webp
-    alt: The Classmap web map with a search box, category filters and a list of popular places.
-    caption: The web map, with rooms, buildings and stops in one search.
     width: 1600
     height: 900
   - kind: image

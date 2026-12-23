@@ -48,11 +48,11 @@ media:
   - kind: video
     group: demo
     src: media/pacer/pacer-demo.mp4
-    poster: media/pacer/demo-table-1600.webp
+    poster: media/pacer/demo-table-1312.webp
     alt: Terminal recording of Pacer's make demo command comparing five eviction policies
     caption: "The make demo command in real time: five policies on the held-out hour of the chat trace. About 39 seconds, most of it one slow baseline."
-    width: 1920
-    height: 1080
+    width: 1312
+    height: 680
   - kind: image
     group: results
     src: media/pacer/fig-hit-vs-capacity-1600.webp
