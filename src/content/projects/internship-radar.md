@@ -3,7 +3,7 @@ title: Internship Radar
 order: 5
 letter: 9
 short: finds new internships and ranks them
-description: Checks two public internship lists through the day, keeps the software roles that fit, ranks them against a résumé profile and alerts your phone. It's a template anyone can copy.
+description: Checks two public internship lists through the day, keeps the software roles that fit, ranks them against a résumé profile and can alert your phone. It's a template anyone can copy.
 result:
   value: 29 scans
   label: a day, from 8:00 AM to 9:45 PM Pacific, on two free plans.
@@ -14,7 +14,7 @@ art:
   alt: A paper lighthouse. Its beam opens onto a blue bay and picks out four small sailboats.
   caption: A lighthouse picking boats out of the bay.
 problem: The public lists that track internships are long. On December 9, 2026, the two this reads held 22,907 rows between them, and about two thirds were already closed or hidden. The rest mixed in other countries, other years and other kinds of work, and the same job could appear on both.
-solution: The radar fetches both lists on a schedule and drops anything that isn't an open US software role for 2027. It merges the duplicates and ranks what is left against a résumé profile. Each card says why it matched and what to check, such as a graduation window the listing never mentions. A strong new match goes to your phone as a push alert. The profile stays in the host's encrypted settings and never goes in the repository.
+solution: The radar fetches both lists on a schedule and keeps open US software roles for 2027, plus listings that give no year. It merges the duplicates and ranks what is left against a résumé profile. Each card says why it matched and what to check, such as a graduation window the listing never mentions. With alerts turned on, a strong new match goes to your phone. The profile stays in the host's encrypted settings and never goes in the repository.
 results:
   - "Runs on Vercel's Hobby plan and one free Upstash database. A scheduled scan takes a mean of 67 Redis commands when neither list has changed, and the store enforces the budget."
   - "The role filter is tested against 336 real job titles from both lists, each reviewed by hand."
@@ -44,8 +44,8 @@ media:
 ---
 ### Decisions
 
-- **Say why.** The score is a weight for the role's specialty plus bonuses for skills named in the title. The card quotes the résumé line behind it.
-- **Flag, don't hide.** Citizenship, sponsorship and degree wording show up as notes to check.
+- **Say why.** The score is a weight for the role's specialty, plus bonuses for skills named in the title and for watchlist companies. The card gives the résumé evidence behind it.
+- **Flag, don't hide.** Citizenship, sponsorship and a missing degree requirement show up as notes to check. A note never hides an opening.
 - **Read two files and nothing else.** The radar never visits an employer's site. Those links are for the person applying.
 
 ### Limits
