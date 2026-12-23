@@ -6,9 +6,10 @@ interface Props {
   item: CollectionEntry<'projects'>['data']['media'][number]
 }
 const { item } = Astro.props
+const shape = item.width / item.height
 ---
 
-<figure class:list={['shot', item.height > item.width && 'shot-tall']}>
+<figure class:list={['shot', { tall: shape < 1, wide: shape > 3, chart: item.group === 'results' }]}>
   {
     item.kind === 'video' ? (
       <video

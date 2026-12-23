@@ -1,42 +1,23 @@
-import { expect, test, type Page } from '@playwright/test'
-import outlines from '../src/data/outlines.json' with { type: 'json' }
+import { expect, test, type Page, type Route } from '@playwright/test'
+import sharp from 'sharp'
 
 const projects = ['pacer', 'tilelens', 'classmap', 'classmap-transit', 'internship-radar', 'parity']
-const doors = { 1: 'Turn the lights', 2: 'Classmap Transit', 3: 'Classmap', 4: 'Parity', 6: 'Pacer', 8: 'TileLens', 9: 'Internship Radar' }
 const phone = { width: 390, height: 844 }
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+const theme = (page: Page) => page.getByRole('banner').getByRole('button')
 
-/** The door under each of a grid of points over one letter. */
-const under = (page: Page, layout: 'wide' | 'tall', index: number) =>
-  page.evaluate(
-    ({ cut, height }) => {
-      const box = document.querySelector('.name')!.getBoundingClientRect()
-      const [xs, ys] = [0, 1].map((axis) => cut.map((point) => point[axis]!))
-      const at = (values: number[], f: number) => Math.min(...values) + (Math.max(...values) - Math.min(...values)) * f
-      const names = []
-      for (let i = 1; i < 12; i++) {
-        for (let j = 1; j < 12; j++) {
-          const x = box.x + (at(xs!, i / 12) / 1000) * box.width
-          const y = box.y + (at(ys!, j / 12) / height) * box.height
-          names.push(document.elementFromPoint(x, y)?.closest('.door')?.getAttribute('aria-label') ?? '')
-        }
-      }
-      return names.filter(Boolean)
-    },
-    { cut: outlines[layout].letters[index]!.cut, height: outlines[layout].height },
-  )
-
-test('lists the public projects in order, each with its code', async ({ page }) => {
+test('lists the public projects in order, on matching cards', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Joshua Bugarin')
-  const cards = page.locator('.project')
+  const cards = page.locator('.cards li')
   expect(await cards.locator('h3 a').evaluateAll((links) => links.map((a) => a.getAttribute('href')))).toEqual(
     projects.map((id) => `/projects/${id}/`),
   )
-  for (const link of await cards.getByRole('link', { name: /code on GitHub/ }).all()) {
-    await expect(link).toHaveAttribute('href', /^https:\/\/github\.com\/JMBugarin\/[\w-]+$/)
-  }
+  const sizes = await cards.evaluateAll((all) => all.map((card) => `${card.clientWidth}x${card.clientHeight}`))
+  expect(new Set(sizes).size).toBe(1)
+  await cards.nth(2).click({ position: { x: 40, y: 40 } })
+  await expect(page).toHaveURL(/\/projects\/classmap\/$/)
 })
 
 test('every internal link and file resolves', async ({ page, request }) => {
@@ -55,64 +36,192 @@ test('every internal link and file resolves', async ({ page, request }) => {
   for (const url of found) expect((await request.get(url)).status(), url).toBe(200)
 })
 
-for (const layout of ['wide', 'tall'] as const) {
-  test(`letters are doors only where the ${layout} paper is cut`, async ({ page }) => {
-    if (layout === 'tall') await page.setViewportSize(phone)
+test('the name moves, and the button stops it', async ({ page }) => {
+  await page.goto('/')
+  const canvas = page.locator('.scene canvas')
+  const frame = async () => (await canvas.screenshot()).toString('base64')
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  await expect(page.locator('.scene a')).toHaveCount(0)
+  const first = await frame()
+  await page.waitForTimeout(300)
+  expect(await frame()).not.toBe(first)
+
+  await page.getByRole('button', { name: 'Pause the motion' }).click()
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(300)
+  const held = await frame()
+  await page.waitForTimeout(300)
+  expect(await frame()).toBe(held)
+  await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
+})
+
+for (const paused of [false, true]) {
+  test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
+    const problems: string[] = []
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('console', (message) => /^(warning|error)$/.test(message.type()) && problems.push(message.text()))
     await page.goto('/')
-    for (const [index, label] of Object.entries(doors)) {
-      const hits = await under(page, layout, Number(index))
-      expect(hits.length, label).toBeGreaterThan(40)
-      for (const hit of hits) expect(hit).toMatch(new RegExp(`^${label}(,| off$)`))
-    }
-    expect(await under(page, layout, 0)).toEqual([])
+    const scene = page.locator('.scene')
+    const canvas = scene.locator('canvas')
+    await expect(scene).toHaveClass(/live/)
+    if (paused) await page.getByRole('button', { name: 'Pause the motion' }).click()
+    const context = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!)
+    await context.evaluate((lost) => lost.loseContext())
+    await expect(scene).not.toHaveClass(/live/)
+    await expect(scene.getByRole('img')).toBeVisible()
+    await context.evaluate((lost) => lost.restoreContext())
+    await expect(scene).toHaveClass(/live/)
+    await expect(scene.getByRole('img', { includeHidden: true })).toBeHidden()
+    expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
+    await expect(page.getByRole('button', { name: paused ? 'Play the motion' : 'Pause the motion' })).toBeVisible()
+    expect(problems.filter((text) => !text.includes('CONTEXT_LOST_WEBGL'))).toEqual([])
   })
 }
 
-test('phones download only their own cut of the name', async ({ browser }) => {
+async function restoreDuringLoad(page: Page) {
+  const canvas = page.locator('.scene canvas')
+  await canvas.evaluate(async (el: HTMLCanvasElement) => {
+    const context = el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
+    const lost = new Promise((done) => el.addEventListener('webglcontextlost', done, { once: true }))
+    context.loseContext()
+    await lost
+    await new Promise((done) => setTimeout(done, 250))
+    context.restoreContext()
+  })
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+}
+
+test('a late mesh cannot replace the recovered scene', async ({ page }) => {
+  const problems: string[] = []
+  page.on('pageerror', (error) => problems.push(error.message))
+  page.on('console', (message) => {
+    if (/webgl/i.test(message.text()) && !message.text().includes('CONTEXT_LOST_WEBGL')) problems.push(message.text())
+  })
+  const first = new Promise<Route>((resolve) => {
+    void page.route('**/*.bin', (route) => resolve(route), { times: 1 })
+  })
+  await page.goto('/')
+  const route = await first
+  const response = await route.fetch()
+  await page.waitForTimeout(600)
+  await restoreDuringLoad(page)
+  const canvas = page.locator('.scene canvas')
+  expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
+  await route.fulfill({ response })
+  await page.waitForTimeout(500)
+  expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
+  expect(problems).toEqual([])
+})
+
+test('shader polling stops when the context is lost during compilation', async ({ page }) => {
+  await page.addInitScript(() => {
+    const prototype = WebGL2RenderingContext.prototype
+    const get = prototype.getProgramParameter
+    let pending: WebGLProgram | undefined
+    let completion: number | undefined
+    let polls = 0
+    prototype.getProgramParameter = function (program, parameter) {
+      completion ??= this.getExtension('KHR_parallel_shader_compile')!.COMPLETION_STATUS_KHR
+      if (parameter === completion) {
+        pending ??= program
+        if (program === pending) {
+          document.documentElement.dataset.polls = String(++polls)
+          return false
+        }
+      }
+      return get.call(this, program, parameter)
+    }
+  })
+  await page.goto('/')
+  const polls = () => page.locator('html').getAttribute('data-polls')
+  await expect.poll(async () => Number(await polls())).toBeGreaterThan(1)
+  await restoreDuringLoad(page)
+  const count = await polls()
+  await page.waitForTimeout(200)
+  expect(await polls()).toBe(count)
+})
+
+test('asking for less motion stops the scene on an open page', async ({ page }) => {
+  await page.goto('/')
+  const scene = page.locator('.scene')
+  await expect(scene).toHaveClass(/live/)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(scene).not.toHaveClass(/live/)
+  await expect(page.locator('.motion')).toBeHidden()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(scene).toHaveClass(/live/)
+})
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`the whole name fits in short windows, motion: ${reducedMotion}`, async ({ browser }) => {
+    const sizes = [[320, 200], [320, 480], [375, 553], [390, 664], [667, 331], [1366, 650], [1536, 600], [1920, 650]] as const
+    await Promise.all(
+      sizes.map(async ([width, height]) => {
+        const page = await browser.newPage({ viewport: { width, height }, reducedMotion })
+        await page.goto('/', { waitUntil: 'networkidle' })
+        const scene = page.locator('.scene')
+        if (reducedMotion === 'no-preference') await expect(scene).toHaveClass(/live/)
+        await page.waitForTimeout(700)
+        const box = (await scene.boundingBox())!
+        // Letters are nearly black, and only pale water may touch the bottom edge. The pause button sits at the right.
+        const strip = await page.screenshot({ fullPage: true, clip: { x: 0, y: box.y + box.height - 16, width: width * 0.8, height: 16 } })
+        expect((await sharp(strip).stats()).channels[0]!.min, `${width}x${height}`).toBeGreaterThan(180)
+        await page.close()
+      }),
+    )
+  })
+}
+
+test('reduced motion and missing WebGL keep the still picture', async ({ browser }) => {
+  const calm = await browser.newPage({ reducedMotion: 'reduce' })
+  const plain = await browser.newPage()
+  await plain.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null))
+  for (const page of [calm, plain]) {
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(page.locator('.scene')).not.toHaveClass(/live/)
+    await expect(page.getByRole('img', { name: /^My name in rounded letters/ })).toBeVisible()
+    await expect(page.locator('.motion')).toBeHidden()
+    await page.close()
+  }
+})
+
+test('phones download only their own still', async ({ browser }) => {
   const page = await browser.newPage({ viewport: phone, isMobile: true, hasTouch: true })
-  const art: string[] = []
-  page.on('request', (request) => art.push(request.url().match(/(?:wide|tall)-(?:day|lit)/)?.[0] ?? ''))
+  const stills: string[] = []
+  page.on('request', (request) => stills.push(request.url().match(/(?:wide|tall)-(?:day|night)/)?.[0] ?? ''))
   await page.goto('/', { waitUntil: 'networkidle' })
-  expect([...new Set(art.filter(Boolean))]).toEqual(['tall-day'])
+  expect([...new Set(stills.filter(Boolean))]).toEqual(['tall-day'])
   await page.close()
 })
 
-test('a letter opens its project', async ({ page }) => {
-  await page.goto('/')
-  const box = (await page.locator('.name').boundingBox())!
-  const xs = outlines.wide.letters[6]!.cut.map(([x]) => x!)
-  const ys = outlines.wide.letters[6]!.cut.map(([, y]) => y!)
-  const x = box.x + ((Math.min(...xs) + 12) / 1000) * box.width
-  const y = box.y + ((Math.min(...ys) + 40) / outlines.wide.height) * box.height
-  await page.mouse.move(x, y)
-  await expect(page.locator('.hint b')).toHaveText(/^Pacer, /)
-  await page.mouse.click(x, y)
-  await expect(page).toHaveURL(/\/projects\/pacer\/$/)
-})
-
-test('the lights switch is remembered and beats the system setting', async ({ page }) => {
+test('one button changes the theme, and the choice beats the system setting', async ({ page }) => {
   const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  const scene = () => page.locator('.scene picture:last-child img').evaluate((img: HTMLImageElement) => img.currentSrc)
+  const card = () => page.locator('.cards img').first().evaluate((img: HTMLImageElement) => img.currentSrc)
   await page.goto('/')
-  const day = [await paper(), await scene()]
-  await page.getByRole('banner').getByRole('button', { name: 'Turn the lights off' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-lights', 'off')
-  await expect(page.locator('html')).not.toHaveClass(/flipping/)
-  const night = [await paper(), await scene()]
+  await page.locator('.cards').scrollIntoViewIfNeeded()
+  await expect(theme(page)).toHaveCount(1)
+  await expect(theme(page)).toHaveAccessibleName('Switch to dark theme')
+  const day = [await paper(), await card()]
+  await theme(page).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('html')).not.toHaveClass(/switching/)
+  await expect.poll(card).toMatch(/pacer-night/)
+  const night = [await paper(), await card()]
   expect(night[0]).not.toBe(day[0])
-  expect(night[1]).not.toBe(day[1])
 
-  await page.reload()
+  await page.goto('/projects/pacer/')
   expect(await paper()).toBe(night[0])
-  await expect.poll(scene).toBe(night[1])
-  await page.getByRole('banner').getByRole('button', { name: 'Turn the lights on' }).click()
-  await expect.poll(scene).toBe(day[1])
+  await theme(page).click()
+  await page.goto('/')
+  expect(await paper()).toBe(day[0])
+  await page.locator('.cards').scrollIntoViewIfNeeded()
+  await expect.poll(card).toBe(day[1])
 })
 
 test('follows a dark system without being asked', async ({ browser }) => {
   const page = await browser.newPage({ colorScheme: 'dark' })
   await page.goto('/')
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Turn the lights on' })).toBeVisible()
+  await expect(theme(page)).toHaveAccessibleName('Switch to light theme')
   await page.close()
 })
 
@@ -121,6 +230,8 @@ for (const id of projects) {
     await page.goto(`/projects/${id}/`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
     await expect(page.locator('header .result')).toBeInViewport()
+    await expect(page.locator('article > header').locator('img, picture')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Code on GitHub' })).toHaveAttribute('href', /^https:\/\/github\.com\/JMBugarin\/[\w-]+$/)
     for (const name of ['Results', 'Why I built it']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await page.getByText('Decisions and limits').click()
     await expect(page.locator('details[open] li').first()).toBeVisible()
@@ -143,26 +254,13 @@ test('reads and works without scripts', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false })
   const page = await context.newPage()
   await page.goto('/')
-  await expect(page.locator('.project')).toHaveCount(6)
-  await expect(page.getByRole('link', { name: /^Pacer, / })).toBeAttached()
-  await expect(page.locator('button.lights').first()).toBeHidden()
+  await expect(page.locator('.cards li')).toHaveCount(6)
+  await expect(page.getByRole('img', { name: /^My name in rounded letters/ })).toBeVisible()
+  await expect(page.locator('.theme')).toBeHidden()
   await page.goto('/projects/pacer/')
   await page.getByText('What went wrong').click()
   await expect(page.locator('details[open] li').first()).toBeVisible()
   await context.close()
-})
-
-test('the cut-out plays once, and never with reduced motion', async ({ browser }) => {
-  const still = await browser.newPage({ reducedMotion: 'reduce' })
-  await still.goto('/')
-  await expect(still.locator('html')).not.toHaveClass(/intro/)
-  await still.close()
-  const page = await browser.newPage()
-  await page.goto('/')
-  await expect(page.locator('html')).toHaveClass(/intro.*cut/)
-  await page.reload()
-  await expect(page.locator('html')).not.toHaveClass(/intro/)
-  await page.close()
 })
 
 test('the résumé is a PDF', async ({ page, request }) => {

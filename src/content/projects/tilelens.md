@@ -1,18 +1,13 @@
 ---
 title: TileLens
 order: 2
-letter: 8
-short: finds the best play on a word-game board
+summary: Reads a word-game board off the screen and draws the best plays on top of it.
 description: Reads a word-game board off the screen and draws the best plays on top of it. Everything runs on the laptop, with no network requests.
 result:
   value: 2.2 ms
   label: median search on a mid-game 13x13 board with a 204k-word list.
 stack: [Python, OpenCV, NumPy, PySide6, PyObjC, pytest]
 code: https://github.com/JMBugarin/tilelens
-art:
-  scene: tilelens
-  alt: A magnifying glass over a paper word-game board. TILE and PLAY cross on the board, and TOY is suggested in blue.
-  caption: TILE and PLAY are on the board. TOY is the suggestion.
 problem: Finding the best play in a tile game means searching every legal placement of a rack against a 200,000-word list, which is easy for a computer and hopeless to do by eye before the turn runs out. The hard part is the input. Tools that need the board typed in by hand are too slow, and a tool that reads pixels will sometimes misread a tile and suggest a play that doesn't exist.
 solution: TileLens watches the screen, finds and reads the board, and waits until a position agrees across three frames before it trusts it. Tiles it can't read are flagged instead of guessed, and a directed word graph (DAWG) searches the rest in a separate process. The top plays show up as ghost tiles over the live game. Frames stay in memory unless you save a debug dump, and nothing goes over the network.
 results:

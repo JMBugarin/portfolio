@@ -1,6 +1,5 @@
 ---
 import { getCollection, render } from 'astro:content'
-import Art from '../../components/Art.astro'
 import MediaFigure from '../../components/MediaFigure.astro'
 import { href, site } from '../../data/site'
 import Base from '../../layouts/Base.astro'
@@ -11,7 +10,7 @@ export async function getStaticPaths() {
 }
 
 const { project, next: following } = Astro.props
-const { title, description, stack, code, live, art, result, problem, solution, results, struggles, next, media } = project.data
+const { title, description, stack, code, live, result, problem, solution, results, struggles, next, media } = project.data
 const { Content } = await render(project)
 const inGroup = (group: string) => media.filter((item) => item.group === group)
 const demos = inGroup('demo')
@@ -20,21 +19,15 @@ const figures = inGroup('results')
 ---
 
 <Base title={`${title} · ${site.name}`} description={description}>
-  <article class="wrap page-project">
-    <header class:list={[art.bars && 'chart-first']}>
-      <div>
-        <h1>{title}</h1>
-        <p class="lead">{description}</p>
-        <p class="result"><b>{result.value}</b> {result.label}</p>
-        <ul class="actions">
-          <li><a class="button" href={code}>Code on GitHub</a></li>
-          {live && <li><a href={live.url}>{live.label}</a></li>}
-        </ul>
-      </div>
-      <figure>
-        <Art project={project} alt={art.alt} sizes="(max-width: 900px) 92vw, 640px" eager />
-        <figcaption>{art.caption}</figcaption>
-      </figure>
+  <article class="wrap project">
+    <header>
+      <h1>{title}</h1>
+      <p class="lead">{description}</p>
+      <p class="result">{result.value} {result.label}</p>
+      <ul class="actions">
+        <li><a class="button" href={code}>Code on GitHub</a></li>
+        {live && <li><a href={live.url}>{live.label}</a></li>}
+      </ul>
     </header>
 
     {
@@ -46,22 +39,20 @@ const figures = inGroup('results')
       )
     }
 
-    <section aria-labelledby="results">
+    <section class="split" aria-labelledby="results">
       <h2 id="results">Results</h2>
-      <ul class="results">{results.map((item) => <li>{item}</li>)}</ul>
+      <ul class="dots">{results.map((item) => <li>{item}</li>)}</ul>
       {figures.length > 0 && <div class="shots">{figures.map((item) => <MediaFigure item={item} />)}</div>}
     </section>
 
-    <section class="why" aria-labelledby="why">
+    <section class="split" aria-labelledby="why">
       <h2 id="why">Why I built it</h2>
-      <div>
+      <div class="prose">
         <h3>The problem</h3>
         <p>{problem}</p>
-      </div>
-      <div>
         <h3>What it does</h3>
         <p>{solution}</p>
-        <p class="stack">Built with {stack.join(', ')}.</p>
+        <p class="soft">Built with {stack.join(', ')}.</p>
       </div>
     </section>
 
@@ -78,12 +69,12 @@ const figures = inGroup('results')
       {
         struggles.length > 0 && (
           <details>
-            <summary><h2>What went wrong</h2></summary>
+            <summary><h2>What went wrong and how I fixed it</h2></summary>
             <ol>
               {struggles.map(({ issue, fix }) => (
                 <li>
                   <p>{issue}</p>
-                  <p><b>The fix.</b> {fix}</p>
+                  <p class="soft">{fix}</p>
                 </li>
               ))}
             </ol>
@@ -92,13 +83,13 @@ const figures = inGroup('results')
       }
       <details>
         <summary><h2>Decisions and limits</h2></summary>
-        <Content />
+        <div class="dots"><Content /></div>
       </details>
       {
         next.length > 0 && (
           <details>
             <summary><h2>What's next</h2></summary>
-            <ul>{next.map((item) => <li>{item}</li>)}</ul>
+            <ul class="dots">{next.map((item) => <li>{item}</li>)}</ul>
           </details>
         )
       }

@@ -1,71 +1,34 @@
 declare global {
-  function applyLights(choice?: 'on' | 'off'): void
+  function applyTheme(choice?: 'light' | 'dark'): void
 }
 
+let switching: ViewTransition | undefined
 const root = document.documentElement
-const systemDark = matchMedia('(prefers-color-scheme: dark)')
-const switches = document.querySelectorAll<HTMLButtonElement>('button.lights')
+const system = matchMedia('(prefers-color-scheme: dark)')
+const button = document.querySelector<HTMLButtonElement>('.theme')!
 
-const areOff = () => (root.dataset.lights ? root.dataset.lights === 'off' : systemDark.matches)
+export const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : system.matches)
 
-function label() {
-  for (const button of switches) button.setAttribute('aria-label', areOff() ? 'Turn the lights on' : 'Turn the lights off')
+function changed() {
+  button.setAttribute('aria-label', isDark() ? 'Switch to light theme' : 'Switch to dark theme')
+  root.dispatchEvent(new Event('themechange'))
 }
 
-/** Resolves once every eager image has its current source, or after a second. */
-async function settled() {
-  await new Promise((resolve) => setTimeout(resolve))
-  const pending = [...document.images].filter((image) => !image.complete && image.loading !== 'lazy')
-  const loaded = pending.map((image) => new Promise((resolve) => image.addEventListener('load', resolve, { once: true })))
-  await Promise.race([Promise.all(loaded), new Promise((resolve) => setTimeout(resolve, 1000))])
-}
-
-function flip(event: MouseEvent) {
-  const choice = areOff() ? 'on' : 'off'
+button.addEventListener('click', () => {
+  const choice = isDark() ? 'light' : 'dark'
   try {
-    localStorage.lights = choice
+    localStorage.theme = choice
   } catch {
     // Private windows can refuse storage. The choice still holds for this page.
   }
   const change = () => {
-    applyLights(choice)
-    label()
-    return settled()
+    applyTheme(choice)
+    changed()
   }
-  if (!document.startViewTransition) return void change()
-
-  const box = (event.currentTarget as Element).getBoundingClientRect()
-  const x = event.detail ? event.clientX : box.x + box.width / 2
-  const y = event.detail ? event.clientY : box.y + box.height / 2
-  root.style.setProperty('--from', `${x}px ${y}px`)
-  root.classList.add('flipping')
-  document.startViewTransition(change).finished.finally(() => root.classList.remove('flipping'))
-}
-
-for (const button of switches) button.addEventListener('click', flip)
-systemDark.addEventListener('change', label)
-label()
-
-const name = document.querySelector<HTMLElement>('.name')
-if (name) {
-  const hint = document.querySelector('.hint b')!
-  const say = (event: Event) => {
-    const door = (event.target as Element).closest<HTMLElement>('.door')
-    hint.textContent = (!event.type.endsWith('out') && door?.dataset.hint) || ''
-  }
-  for (const type of ['pointerover', 'pointerout', 'focusin', 'focusout']) name.addEventListener(type, say)
-
-  if (matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
-    addEventListener(
-      'pointermove',
-      ({ clientX, clientY }) => {
-        name.style.setProperty('--x', String(clientX / innerWidth - 0.5))
-        name.style.setProperty('--y', String(clientY / innerHeight - 0.5))
-      },
-      { passive: true },
-    )
-  }
-  if (root.classList.contains('intro')) settled().then(() => root.classList.add('cut'))
-}
-
-export {}
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
+  root.classList.add('switching')
+  const transition = (switching = document.startViewTransition(change))
+  transition.finished.finally(() => transition === switching && root.classList.remove('switching'))
+})
+system.addEventListener('change', changed)
+changed()

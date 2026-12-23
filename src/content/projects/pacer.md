@@ -1,23 +1,13 @@
 ---
 title: Pacer
 order: 1
-letter: 6
-short: a learned cache policy for LLM servers
+summary: A learned cache policy for LLM servers. It beat the best tuned heuristic in 13 of 16 setups.
 description: Decides what to throw out when an LLM server's prefix cache fills up. A small LightGBM model predicts which blocks won't be needed again, and Pacer drops those first.
 result:
   value: 13 of 16
   label: cache setups where it beat the best tuned heuristic, on a held-out hour of traffic. It tied the other three.
 stack: [Rust, Python, LightGBM, PyO3, MLX, GitHub Actions]
 code: https://github.com/JMBugarin/pacer
-art:
-  scene: pacer
-  alt: "Bar chart built from paper bricks. Block hit ratio on the chat trace with a 2% cache: LRU 24.4%, the best earlier policy 28.0%, Pacer 30.2%, perfect foresight 55.2%."
-  caption: Block hit ratio on the chat trace with a 2% cache. One brick is one point.
-  bars:
-    - { value: 24.4%, label: LRU }
-    - { value: 28.0%, label: Best earlier policy }
-    - { value: 30.2%, label: Pacer }
-    - { value: 55.2%, label: Perfect foresight }
 problem: An LLM server keeps the computed state for repeated prompt prefixes (the KV cache) so the next request can skip that work. When the cache fills, something has to go. Throw out a block someone is about to ask for and the server does the work twice. Standard rules like LRU only look at recency, and know nothing about how chat, API, coding and reasoning traffic differ.
 solution: For every candidate block, Pacer asks whether it will be used again soon, and a small LightGBM model trained per workload answers. The policy samples 32 evictable blocks and drops the one least likely to return, at 49 to 230 ns per eviction. I tested it on four public Alibaba Qwen traces, on an hour of traffic the model never trained on, against nine heuristics. Five of them have settings, which I tuned on validation data.
 results:
