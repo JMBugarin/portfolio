@@ -1,55 +1,62 @@
-# Drafting Table Portfolio
+# Portfolio
 
-Joshua Bugarin's portfolio as a green self-healing cutting mat: draggable polaroids and sticky notes, index cards for projects, and label-tape contact links. A navbar switch turns it into a plain, high-contrast list.
+**[jmbugarin.github.io/portfolio](https://jmbugarin.github.io/portfolio/)**
 
-Astro 7 and Tailwind CSS 4. Static output, no framework runtime, about 10 KB of JavaScript.
+The page is a sheet of paper with my name cut out of it. Behind the letters is Santa Cruz in layered paper. Six of the letters open a project, and the O turns the lights off.
 
-## Run and check
+It is a static Astro 7 site with one small script. I modelled and rendered the paper in Blender, from the Python scripts in `art/`.
+
+## Run it
 
 ```sh
 npm install
 npm run dev
-npm run build      # astro check + static build
-npm run e2e        # browser checks against the built site on :4331
+npm run build    # type check, then static build
+npm run e2e      # Playwright against the built site, needs Chrome
 ```
 
-## Structure
+## Where things are
 
-| File | Responsibility |
+| Path | What it holds |
 | --- | --- |
-| `src/content/projects/*.md` | One project per file. Frontmatter: `title`, `description`, `techStack`, `problem`, `solution`, `next` (bullets), `media` (videos and screenshots with alt text and size), optional `githubUrl`, `liveUrl`, `category`, `stat`, `order`. The Markdown body holds results, decisions and limits |
-| `src/content.config.ts` | Collection schema |
-| `src/data/site.ts` | Name, bio, links, toolbox, timeline |
-| `src/layouts/Base.astro` | Head, view bootstrap, navbar, mat wrapper, rulers |
-| `src/pages/index.astro` | Hero with polaroids and notes, about, projects, toolbox, contact, title block |
-| `src/pages/projects/[id].astro` | Project sheet: why it was built, demos, interface, results, next steps |
-| `src/components/MediaFigure.astro` | One demo video or screenshot with its caption |
-| `public/media/<project>/` | Demo videos (H.264, faststart, loaded on play) and interface screenshots |
-| `src/components/Avatar.astro` | Line-art self-portrait above the name |
-| `src/components/Polaroid.astro` | Draggable photo linking to a project; images in `src/assets/polaroids/` |
-| `src/styles/global.css` | Tailwind theme, `mat:` / `list:` variants, both views |
-| `src/scripts/mat.ts` | View toggle, scroll-follow tilt origin, cursor parallax, anchor and focus scrolling |
-| `src/scripts/drag.ts` | Drag to move anything with `data-drag` |
+| `src/content/projects/*.md` | One file per project. `src/content.config.ts` has the schema |
+| `src/data/site.ts` | Name, links and toolbox |
+| `src/data/art.ts` | Looks up artwork, and turns letter outlines into SVG paths and CSS clip paths |
+| `src/components/Hero.astro` | The name: scene layers, paper cover and letter links |
+| `src/scripts/site.ts` | Lights switch, letter hints, parallax and the opening cut |
+| `src/layouts/Base.astro` | Page head, and the inline script that applies a saved lights choice before first paint |
+| `public/media/<project>/` | Demo videos and screenshots |
+| `art/` | Blender scripts, their data and the encoder |
 
-## Two views, one document
+## How the name works
 
-The markup is written once. With no `data-view` on `<html>` it is the clean list, so the page is readable without JavaScript. An inline head script sets `data-view="mat"` before first paint unless `localStorage.view` is `list`. `?view=list` or `?view=mat` forces and remembers a view, so a link can open straight into the clean list. Polaroids, notes, the avatar and other decoration are `mat-only`.
+The scene is a set of images with an SVG cover on top. The cover is filled with the page colour and has a hole for each letter. Blender writes the outlines to `src/data/outlines.json` from the same geometry it renders, so the holes, the links and the focus rings all match the picture.
 
-Tailwind utilities take a `mat:` or `list:` prefix (`mat:grid mat:lg:grid-cols-12`).
+Day and night are two renders of one scene. `<source>` elements choose between them with `prefers-color-scheme`, so the right one loads without JavaScript. The lights switch stores a choice in `localStorage`, and `applyLights` points those media queries at it.
 
-## The tilt
+Phones get a different cut of the name, four rows instead of two, from their own renders.
 
-`.drafting-container` holds the perspective, `.engineering-mat` the rotation (12° on X, -1.4° on Z; 6° and -0.8° under 768 px). A tall page tilted once would swing toward the camera as it scrolls, so `mat.ts` moves `perspective-origin` and `transform-origin` to the middle of the viewport on every scroll frame. The mat slides under a fixed camera and native scrolling still works.
+## Change the art
 
-The browser aims anchor and focus scrolling at the projected box, which is far from the layout box on a tilted plane. In-page links and keyboard focus are scrolled by layout offset instead.
+You need Blender 4.5. The scripts render on Metal. On another GPU, change the device in `art/paper.py`.
 
-Every wrapper between the mat and a card needs `transform-style: preserve-3d` (class `lay`), and nothing in that chain can use `overflow`, `filter` or `opacity`, or the lift flattens.
+```sh
+blender -b --factory-startup -P art/scenes.py -- 100 pacer tall-day
+node art/encode.mjs pacer tall-day-flat
+```
 
-## Dragging
+The first number is the render size in percent. Each project window is a function in `art/scenes.py`, and `wide-day`, `wide-lit`, `tall-day` and `tall-lit` are the four versions of the name. If you change a letter shape, run the `outlines` scene too.
 
-Anything with `data-drag` can be moved with a mouse or pen. Touch scrolls the page as usual. The pointer delta is divided by the mat's local scale at the item, measured with a probe element, so items stay under the cursor on the tilted plane. The last item dragged stays on top. A drag never fires the polaroid's link; a plain click still opens the project. Positions reset on reload.
+The campus terrain, the walking route and the bus routes come from a [Classmap](https://github.com/JMBugarin/ucsc-campus-router-v2) checkout:
 
-## Deploying under a subpath
+```sh
+python3 art/prep.py ../ucsc-campus-router-v2 art/data
+```
 
-Set `SITE` and `BASE` at build time. Links and the résumé go through `href()` in `src/data/site.ts`.
+## Deploy
 
+A push to `main` builds the site and publishes it to GitHub Pages. The workflow sets `SITE` and `BASE`, and `href()` in `src/data/site.ts` adds the base path to every link.
+
+## Data
+
+Campus paths © OpenStreetMap contributors (ODbL). Elevation from USGS 3DEP. Bus routes from Santa Cruz METRO (CC BY 4.0).
