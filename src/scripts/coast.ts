@@ -289,11 +289,12 @@ function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
 }
 
 /** Compiles every shader at once. Asking for the result too early would freeze the page until it is ready. */
-async function build(gl: WebGL2RenderingContext, sources: [vertex: string, fragment: string][]) {
+async function build(gl: WebGL2RenderingContext, sources: [vertex: string, fragment: string][], check: () => void) {
   const programs = sources.map(([vertex, fragment]) => compile(gl, vertex, fragment))
   const parallel = gl.getExtension('KHR_parallel_shader_compile')
   while (parallel && !programs.every((program) => gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))) {
     await new Promise((done) => setTimeout(done, 16))
+    check()
   }
   return programs.map((program) => ({ program, at: uniforms(gl, program) }))
 }
@@ -310,9 +311,11 @@ function uniforms(gl: WebGL2RenderingContext, program: WebGLProgram) {
   return at
 }
 
-async function load(gl: WebGL2RenderingContext) {
-  const response = await fetch(meshUrl)
+async function load(gl: WebGL2RenderingContext, signal: AbortSignal, check: () => void) {
+  const response = await fetch(meshUrl, { signal })
+  check()
   const bytes = new Uint8Array(await new Response(response.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  check()
   const [vertices, corners] = new Uint32Array(bytes.buffer, 0, 2)
 
   // Every column is stored as differences, one plane of bytes at a time.
@@ -381,19 +384,24 @@ export interface Coast {
 }
 
 /** The live scene. It lines up with the still picture behind it, so site.css frames both. */
-export async function coast(canvas: HTMLCanvasElement, still: HTMLImageElement, page: { day: number; night: number }): Promise<Coast> {
+export async function coast(canvas: HTMLCanvasElement, still: HTMLImageElement, page: { day: number; night: number }, signal: AbortSignal): Promise<Coast> {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
   if (!context) throw new Error('WebGL2 is not available')
   const gl = context
+  function check() {
+    signal.throwIfAborted()
+    if (gl.isContextLost()) throw new Error('The graphics context was lost')
+  }
+  check()
   const [[skyPass, solid, water], mesh] = await Promise.all([
     build(gl, [
       [skyVertex, skyFragment],
       [solidVertex, solidFragment],
       [waterVertex, waterFragment],
-    ]) as Promise<[Pass, Pass, Pass]>,
-    load(gl),
+    ], check) as Promise<[Pass, Pass, Pass]>,
+    load(gl, signal, check),
   ])
-  if (gl.isContextLost()) throw new Error('The graphics context was lost')
+  check()
   const empty = gl.createVertexArray()
   const grid = [220, 130] as const
 

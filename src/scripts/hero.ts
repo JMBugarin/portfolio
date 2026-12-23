@@ -11,7 +11,7 @@ const START = 13.4 // the beam is about to cross the name
 const DUSK = 1.1 // seconds between day and night
 
 let scene: Coast | undefined
-let loading: Promise<void> | undefined
+let loading: AbortController | undefined
 let frame = 0
 let last = 0
 let clock = START
@@ -63,9 +63,12 @@ function wake() {
 }
 
 async function load() {
+  loading = new AbortController()
+  const { signal } = loading
   try {
     const { coast } = await import('./coast')
-    scene = await coast(canvas, still, { day: 0xf2 / 255, night: 0x0f / 255 })
+    signal.throwIfAborted()
+    scene = await coast(canvas, still, { day: 0xf2 / 255, night: 0x0f / 255 }, signal)
     scene.resize(sharpness)
     wake()
   } catch {
@@ -74,7 +77,7 @@ async function load() {
 }
 
 function start() {
-  if (!calm.matches) loading ??= load()
+  if (!calm.matches && !loading) void load()
   wake()
 }
 
@@ -92,6 +95,7 @@ calm.addEventListener('change', start)
 // Phones take the graphics memory back from hidden tabs.
 canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault()
+  loading?.abort()
   scene = undefined
   show(false)
 })

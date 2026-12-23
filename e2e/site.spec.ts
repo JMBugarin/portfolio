@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import sharp from 'sharp'
 
 const projects = ['pacer', 'tilelens', 'classmap', 'classmap-transit', 'internship-radar', 'parity']
@@ -77,6 +77,69 @@ for (const paused of [false, true]) {
     expect(problems.filter((text) => !text.includes('CONTEXT_LOST_WEBGL'))).toEqual([])
   })
 }
+
+async function restoreDuringLoad(page: Page) {
+  const canvas = page.locator('.scene canvas')
+  await canvas.evaluate(async (el: HTMLCanvasElement) => {
+    const context = el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
+    const lost = new Promise((done) => el.addEventListener('webglcontextlost', done, { once: true }))
+    context.loseContext()
+    await lost
+    await new Promise((done) => setTimeout(done, 250))
+    context.restoreContext()
+  })
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+}
+
+test('a late mesh cannot replace the recovered scene', async ({ page }) => {
+  const problems: string[] = []
+  page.on('pageerror', (error) => problems.push(error.message))
+  page.on('console', (message) => {
+    if (/webgl/i.test(message.text()) && !message.text().includes('CONTEXT_LOST_WEBGL')) problems.push(message.text())
+  })
+  const first = new Promise<Route>((resolve) => {
+    void page.route('**/*.bin', (route) => resolve(route), { times: 1 })
+  })
+  await page.goto('/')
+  const route = await first
+  const response = await route.fetch()
+  await page.waitForTimeout(600)
+  await restoreDuringLoad(page)
+  const canvas = page.locator('.scene canvas')
+  expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
+  await route.fulfill({ response })
+  await page.waitForTimeout(500)
+  expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
+  expect(problems).toEqual([])
+})
+
+test('shader polling stops when the context is lost during compilation', async ({ page }) => {
+  await page.addInitScript(() => {
+    const prototype = WebGL2RenderingContext.prototype
+    const get = prototype.getProgramParameter
+    let pending: WebGLProgram | undefined
+    let completion: number | undefined
+    let polls = 0
+    prototype.getProgramParameter = function (program, parameter) {
+      completion ??= this.getExtension('KHR_parallel_shader_compile')!.COMPLETION_STATUS_KHR
+      if (parameter === completion) {
+        pending ??= program
+        if (program === pending) {
+          document.documentElement.dataset.polls = String(++polls)
+          return false
+        }
+      }
+      return get.call(this, program, parameter)
+    }
+  })
+  await page.goto('/')
+  const polls = () => page.locator('html').getAttribute('data-polls')
+  await expect.poll(async () => Number(await polls())).toBeGreaterThan(1)
+  await restoreDuringLoad(page)
+  const count = await polls()
+  await page.waitForTimeout(200)
+  expect(await polls()).toBe(count)
+})
 
 test('asking for less motion stops the scene on an open page', async ({ page }) => {
   await page.goto('/')
