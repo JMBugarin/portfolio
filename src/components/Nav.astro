@@ -4,12 +4,12 @@ import { href, site } from '../data/site'
 
 <header class="nav">
   <a class="brand" href={href()} aria-label={`${site.name}, home`}>
-    <img src={href('favicon.svg')} alt="" width="46" height="46" />
+    <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><circle cx="16" cy="16" r="16" /><path d="M19 9v9.5a4.25 4.25 0 0 1-8.2 1.6" /></svg>
   </a>
   <nav aria-label="Sections">
     <a href={href('#projects')}>Projects</a>
     <a href={href('#about')}>About</a>
     <a href={href('#contact')}>Contact</a>
   </nav>
-  <button type="button" class="lights" aria-label="Turn the lights off"><span></span></button>
+  <button type="button" class="theme" aria-label="Switch to dark theme"><span></span></button>
 </header>

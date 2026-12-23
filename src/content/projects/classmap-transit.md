@@ -1,8 +1,7 @@
 ---
 title: Classmap Transit
 order: 4
-letter: 2
-short: the service behind Classmap's live buses
+summary: "The Go service behind Classmap's live buses. It also says how fresh its data is."
 description: The Go service behind Classmap's live buses. It takes in Santa Cruz METRO's realtime feed, keeps it in PostgreSQL and says how fresh its bus data is.
 result:
   value: 1.65 ms
@@ -12,10 +11,6 @@ code: https://github.com/JMBugarin/classmap-transit
 live:
   label: Classmap web map
   url: https://jmbugarin.github.io/ucsc-campus-router-v2/
-art:
-  scene: transit
-  alt: A paper city bus. Inside it, five coloured lines trace the METRO routes that serve the UC Santa Cruz campus.
-  caption: The five METRO routes that serve campus, drawn from the agency's published route shapes.
 problem: Classmap's web map could only show scheduled bus times, and students care about the bus that is actually coming. METRO publishes a live GTFS-Realtime feed, but a feed snapshot can arrive late, twice, out of order or malformed, and a worker that stalls mid-job could publish old data over new. The map also needs an honest answer when predictions are missing, instead of a blank list or a stale time shown as live.
 solution: A Go service polls the feed and accepts each capture, its fetch record and a job in one transaction. Workers claim jobs with leases and fencing tokens, so a worker whose lease expired can't publish. Late, duplicate, conflicting and future-dated snapshots are classified instead of applied, and the live pointer never moves backwards. Every answer about buses says whether its data is fresh, stale or unavailable, and departures fall back to the published schedule when predictions aren't fresh. Replays run into their own namespace with a pinned clock and give the same fingerprint for the same inputs. I deployed it on one EC2 instance on November 17, 2026, then put a Caddy ingress in front that exposes only the routes the web map needs.
 results:

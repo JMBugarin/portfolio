@@ -1,87 +1,40 @@
 ---
-import { getImage } from 'astro:assets'
-import { getCollection } from 'astro:content'
-import { art, clip, layouts, letter, page, path, viewBox } from '../data/art'
+import tallDay from '../assets/scene/tall-day.avif'
+import tallNight from '../assets/scene/tall-night.avif'
+import wideDay from '../assets/scene/wide-day.avif'
+import wideNight from '../assets/scene/wide-night.avif'
 import { href, site } from '../data/site'
-import Letter from './Letter.astro'
 
-const SUN = 1
-const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
-const phone = '(max-width: 700px)'
-const dark = '(prefers-color-scheme: dark)'
-
-const srcset = async (name: string) => {
-  const widths = name.startsWith('tall') ? [640, 860, 1170] : [960, 1440, 1920, 2560]
-  return (await getImage({ src: art(name), format: 'avif', quality: 58, widths })).srcSet.attribute
-}
-const [day, lit, tallDay, tallLit] = [
-  { back: await srcset('wide-day-back'), mid: await srcset('wide-day-mid'), rim: await srcset('wide-day-rim'), flat: await srcset('wide-day-flat') },
-  { back: await srcset('wide-lit-back'), mid: await srcset('wide-lit-mid'), rim: await srcset('wide-lit-rim'), flat: await srcset('wide-lit-flat') },
-  await srcset('tall-day-flat'),
-  await srcset('tall-lit-flat'),
-]
-const sizes = 'min(94vw, 1500px)'
-const size = (name: string) => ({ width: art(name).width, height: art(name).height })
-
-const projects = await getCollection('projects')
-const doors = projects.sort((a, b) => a.data.letter - b.data.letter)
-const cut = (index: number) => layouts.map((layout) => `--${layout}:${clip(layout, index)}`).join(';')
+const tall = '(max-width: 700px) and (orientation: portrait)' // the same query shapes .scene
 ---
 
 <h1 class="sr-only">{site.name}</h1>
-<div class="name">
-  <div class="scene">
-    {
-      (['back', 'mid'] as const).map((layer) => (
-        <picture>
-          <source media={phone} srcset={NOTHING} />
-          <source media={dark} srcset={lit[layer]} sizes={sizes} />
-          <img class={layer} srcset={day[layer]} sizes={sizes} alt="" {...size('wide-day-flat')} />
-        </picture>
-      ))
-    }
-    <picture>
-      <source media={`${phone} and ${dark}`} srcset={tallLit} sizes="100vw" {...size('tall-day-flat')} />
-      <source media={phone} srcset={tallDay} sizes="100vw" {...size('tall-day-flat')} />
-      <source media={dark} srcset={lit.rim} sizes={sizes} />
-      <img srcset={day.rim} sizes={sizes} alt="" fetchpriority="high" {...size('wide-day-flat')} />
-    </picture>
-  </div>
-  {
-    layouts.map((layout) => (
-      <svg class={layout} viewBox={viewBox(layout)} preserveAspectRatio="none" aria-hidden="true">
-        <path class="page" fill-rule="evenodd" d={page(layout)} />
-        {[...'JOSHUABUGARIN'].map((_, i) => (
-          <path class="flap" style={`--i:${i}`} d={path(letter(layout, i))} />
-        ))}
-      </svg>
-    ))
-  }
-  <button type="button" class="door lights" aria-label="Turn the lights off" data-hint="The lights" style={cut(SUN)}>
-    <Letter index={SUN} day={day.flat} lit={lit.flat} sizes={sizes} />
-  </button>
-  {
-    doors.map(({ id, data: { title, short, letter } }) => (
-      <a class="door" href={href(`projects/${id}/`)} aria-label={`${title}, ${short}`} data-hint={`${title}, ${short}`} style={cut(letter)}>
-        <Letter index={letter} day={day.flat} lit={lit.flat} sizes={sizes} />
-      </a>
-    ))
-  }
+<div class="scene">
+  <picture>
+    <source media={`(prefers-color-scheme: dark) and ${tall}`} srcset={tallNight.src} />
+    <source media="(prefers-color-scheme: dark)" srcset={wideNight.src} />
+    <source media={tall} srcset={tallDay.src} />
+    <img
+      src={wideDay.src}
+      alt="My name in rounded letters, afloat on a calm bay. Behind it are a sailboat, a lighthouse on a stone jetty and a line of mountains."
+      width={wideDay.width}
+      height={wideDay.height}
+      fetchpriority="high"
+    />
+  </picture>
+  <script is:inline>
+    applyTheme()
+  </script>
+  <canvas aria-hidden="true"></canvas>
+  <button type="button" class="motion" aria-label="Pause the motion" hidden><span></span></button>
 </div>
-<script is:inline>
-  applyLights()
-</script>
-<p class="hint" aria-hidden="true">
-  <span>Six of these letters open a project. <span class="needs-js">The O works the lights.</span></span>
-  <b></b>
-</p>
-<div class="pitch">
-  <div>
-    <p class="lead">
+<div class="wrap pitch">
+  <div class="lead">
+    <p>
       I'm a computer science student at UC Santa Cruz. I build systems and measure them: a learned cache policy in Rust, a live bus
       service in Go, and the campus map it feeds.
     </p>
-    <p class="seeking">I'm looking for a software engineering internship for summer 2027.</p>
+    <p>I'm looking for a software engineering internship for summer 2027.</p>
   </div>
   <ul class="actions">
     <li><a class="button" href={href(site.resume)}>Résumé (PDF)</a></li>
@@ -89,3 +42,6 @@ const cut = (index: number) => layouts.map((layout) => `--${layout}:${clip(layou
     <li><a href={site.linkedin}>LinkedIn</a></li>
   </ul>
 </div>
+<script>
+  import '../scripts/hero'
+</script>

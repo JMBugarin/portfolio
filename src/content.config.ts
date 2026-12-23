@@ -18,21 +18,13 @@ const projects = defineCollection({
   schema: z.object({
     title: z.string(),
     order: z.number(),
-    /** Position in JOSHUABUGARIN of the letter that opens this project. */
-    letter: z.number().int().min(0).max(12),
-    /** Finishes the sentence "Pacer, ..." */
-    short: z.string(),
+    /** The line on the project's card. */
+    summary: z.string(),
     description: z.string(),
     result: z.object({ value: z.string(), label: z.string() }),
     stack: z.array(z.string()),
     code: z.url(),
     live: z.object({ label: z.string(), url: z.url() }).optional(),
-    art: z.object({
-      scene: z.string(),
-      alt: z.string(),
-      caption: z.string(),
-      bars: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
-    }),
     problem: z.string(),
     solution: z.string(),
     results: z.array(z.string()).min(1),

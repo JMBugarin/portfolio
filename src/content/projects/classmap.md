@@ -1,8 +1,7 @@
 ---
 title: Classmap
 order: 3
-letter: 3
-short: your class schedule on the campus map
+summary: Puts a class schedule on the campus map, with directions to the door nearest each room.
 description: Puts a UC Santa Cruz class schedule on a campus map, with walking and bus directions that end at the door nearest each classroom.
 result:
   value: 87 of 87
@@ -12,10 +11,6 @@ code: https://github.com/JMBugarin/ucsc-campus-router-v2
 live:
   label: Open the map
   url: https://jmbugarin.github.io/ucsc-campus-router-v2/
-art:
-  scene: classmap
-  alt: A map pin filled with paper terraces that follow the terrain of the UC Santa Cruz campus. A red line walks from Stevenson College to Baskin Engineering.
-  caption: The real terrain of campus in roughly 13-meter steps, with a walking route from Stevenson College to Baskin Engineering.
 problem: A schedule says "Baskin Engr 152" and nothing about where that is. UCSC's campus is steep and wooded, buildings go by abbreviations and nicknames, and the big map apps usually stop at the building name, if they find it at all. For a new student, finding the right room, and the right bus, is a small cost that repeats every day.
 solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The Flutter app keeps the campus data on the phone, so search and schedules work offline with no account. It hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't. A React Native port in TypeScript lives in the same repo."
 results:

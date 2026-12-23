@@ -1,15 +1,13 @@
 ---
-import { Image } from 'astro:assets'
+import type { ImageMetadata } from 'astro'
 import { getCollection } from 'astro:content'
-import Art from '../components/Art.astro'
 import Hero from '../components/Hero.astro'
-import { art, shore } from '../data/art'
+import Lit from '../components/Lit.astro'
 import { href, site } from '../data/site'
 import Base from '../layouts/Base.astro'
 
 const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order)
-const sizes = ['(max-width: 1320px) 92vw, 1240px', ...Array(2).fill('(max-width: 640px) 92vw, (max-width: 1320px) 44vw, 590px')]
-const thirds = '(max-width: 640px) 92vw, (max-width: 900px) 44vw, (max-width: 1320px) 29vw, 380px'
+const cards = import.meta.glob<ImageMetadata>('../assets/cards/*.avif', { eager: true, import: 'default' })
 const person = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -21,67 +19,37 @@ const person = {
 ---
 
 <Base title={`${site.name} · Software engineering student`} description={site.description}>
-  <Fragment slot="head">
-    <script type="application/ld+json" is:inline set:html={JSON.stringify(person)} />
-    <script is:inline>
-      try {
-        if (!sessionStorage.cut && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-          sessionStorage.cut = 1
-          document.documentElement.classList.add('intro')
-          setTimeout(() => document.documentElement.classList.add('cut'), 1500)
-        }
-      } catch {}
-    </script>
-  </Fragment>
+  <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(person)} />
 
   <Hero />
 
   <section class="wrap" id="projects" aria-labelledby="projects-title">
     <h2 id="projects-title">Projects</h2>
-    <p class="intro-line">Six projects, all public on GitHub. Every number comes from its repo.</p>
-    <ul class="projects">
+    <ul class="cards">
       {
-        projects.map((project, i) => {
-          const { title, description, result, code, live, art } = project.data
-          return (
-            <li class="project">
-              <Art project={project} sizes={sizes[i] ?? thirds} />
-              <div class="about-project">
-                <h3>
-                  <a href={href(`projects/${project.id}/`)}>{title}</a>
-                </h3>
-                <p>{description}</p>
-                <p class="result">
-                  <b>{result.value}</b> {result.label}
-                </p>
-                <ul class="links">
-                  <li>
-                    <a href={code} aria-label={`${title} code on GitHub`}>Code</a>
-                  </li>
-                  {live && (
-                    <li>
-                      <a href={live.url} aria-label={`${live.label}, ${title}`}>{live.label}</a>
-                    </li>
-                  )}
-                </ul>
-                {art.bars && <p class="note">{art.caption}</p>}
-              </div>
-            </li>
-          )
-        })
+        projects.map(({ id, data: { title, summary } }) => (
+          <li>
+            <Lit day={cards[`../assets/cards/${id}-day.avif`]!} night={cards[`../assets/cards/${id}-night.avif`]!} />
+            <h3>
+              <a href={href(`projects/${id}/`)}>{title}</a>
+            </h3>
+            <p>{summary}</p>
+          </li>
+        ))
       }
     </ul>
   </section>
 
-  <section class="wrap about" id="about" aria-labelledby="about-title">
-    <Image src={art('portrait')} alt="Paper portrait of Joshua: dark hair, glasses and a navy shirt, in front of a red sun" widths={[480, 800, 1100]} sizes="(max-width: 800px) 80vw, 460px" format="avif" quality={62} />
+  <section class="wrap split" id="about" aria-labelledby="about-title">
+    <h2 id="about-title">About</h2>
     <div>
-      <h2 id="about-title">About</h2>
-      <p>
+      <p class="lead">
         I'm in my third year of computer science at UC Santa Cruz, with a minor in computer engineering. I like problems where the
         answer is a number I can check, like a cache hit ratio, a search time or an API's p95 latency.
       </p>
-      <p>When something goes wrong I write it down. The project pages list the bugs that cost me the most time and what fixed them.</p>
+      <p class="lead">
+        When something goes wrong I write it down. The project pages list the bugs that cost me the most time and what fixed them.
+      </p>
       <dl class="facts">
         <div>
           <dt>Education</dt>
@@ -91,23 +59,21 @@ const person = {
           <dt>Award</dt>
           <dd>Winner, DesignVerse Hackathon at UC Riverside, May 2026, with a team of five.</dd>
         </div>
-        {site.toolbox.map(({ label, items }) => (
-          <div>
-            <dt>{label}</dt>
-            <dd>{items.join(', ')}</dd>
-          </div>
-        ))}
+        {
+          site.toolbox.map(({ label, items }) => (
+            <div>
+              <dt>{label}</dt>
+              <dd>{items.join(', ')}</dd>
+            </div>
+          ))
+        }
       </dl>
     </div>
   </section>
 
-  <footer class="sea" id="contact" aria-labelledby="contact-title" slot="after">
-    <div class="shore">
-      <Image src={art('sea')} alt="" widths={[1200, 1800, 2400]} sizes="max(100vw, 860px)" format="avif" quality={62} />
-      <svg viewBox="0 0 1000 275" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="page" d={shore} /></svg>
-    </div>
-    <div class="wrap">
-      <h2 id="contact-title">Contact</h2>
+  <footer class="wrap split" id="contact" aria-labelledby="contact-title" slot="after">
+    <h2 id="contact-title">Contact</h2>
+    <div>
       <ul class="contact">
         <li><a href={`mailto:${site.email}`}>{site.email}</a></li>
         <li><a href={site.linkedin}>LinkedIn</a></li>
@@ -115,11 +81,9 @@ const person = {
         <li><a href={href(site.resume)}>Résumé (PDF)</a></li>
       </ul>
       <p class="credits">
-        The paper is modelled in Blender from Python scripts in{' '}
-        <a href={`${site.github}/portfolio/tree/main/art`}>this site's repo</a>. Campus paths © OpenStreetMap contributors, elevation
-        from USGS 3DEP, bus routes from Santa Cruz METRO (CC BY 4.0).
+        The mountains behind my name come from USGS elevation data for the range north of the bay. The scene's model and shaders are
+        in <a href={`${site.github}/portfolio`}>this site's repo</a>.
       </p>
     </div>
-    <Image class="kelp" src={art('kelp')} alt="" widths={[1200, 1800, 2400]} sizes="max(100vw, 860px)" format="avif" quality={62} />
   </footer>
 </Base>
