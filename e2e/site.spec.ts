@@ -9,7 +9,7 @@ const picture = /^My name in marquee letters/
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const theme = (page: Page) => page.getByRole('banner').getByRole('button')
 /** Whether the projects are still behind the blur. */
-const veiled = (page: Page) => page.evaluate(() => getComputedStyle(document.querySelector('#projects')!, '::after').visibility === 'visible')
+const veiled = (page: Page) => page.locator('#projects li').first().evaluate((card) => getComputedStyle(card).filter !== 'none')
 
 test('lists the public projects in order, on matching cards', async ({ page }) => {
   await page.goto('/')
@@ -31,6 +31,15 @@ test('the projects come into focus on the first scroll', async ({ page }) => {
   await page.mouse.move(640, 200)
   await page.mouse.wheel(0, 60)
   await expect.poll(() => veiled(page)).toBe(false)
+})
+
+test('the blur stays out of print and out of the way of more contrast', async ({ page }) => {
+  await page.goto('/')
+  expect(await veiled(page)).toBe(true)
+  await page.emulateMedia({ media: 'print' })
+  expect(await veiled(page)).toBe(false)
+  await page.emulateMedia({ media: 'screen', contrast: 'more' })
+  expect(await veiled(page)).toBe(false)
 })
 
 test('the projects come into focus for the pointer and the keyboard', async ({ page }) => {
@@ -341,7 +350,7 @@ test('reads and works without scripts', async ({ browser }) => {
   const page = await context.newPage()
   await page.goto('/')
   await expect(page.locator('.cards li')).toHaveCount(6)
-  expect(await page.locator('#projects').evaluate((el) => getComputedStyle(el, '::after').visibility)).toBe('hidden')
+  expect(await veiled(page)).toBe(false)
   await expect(page.getByRole('img', { name: picture })).toBeVisible()
   await expect(page.locator('.theme')).toBeHidden()
   await page.goto('/projects/pacer/')

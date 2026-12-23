@@ -130,10 +130,3 @@ pause.addEventListener('click', () => {
   wake()
 })
 start()
-
-// What comes after the name stays out of focus until someone goes there.
-const projects = document.querySelector('#projects')!
-const focus = () => root.classList.add('focused')
-if (scrollY > 8) focus()
-addEventListener('scroll', focus, { once: true, passive: true })
-for (const type of ['pointerenter', 'focusin']) projects.addEventListener(type, focus, { once: true })

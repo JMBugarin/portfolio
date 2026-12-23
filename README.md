@@ -24,7 +24,7 @@ npm run e2e      # Playwright against the built site, needs Chrome
 | `src/styles/site.css` | All the styles, with the colours at the top |
 | `src/components/` | The front page scene, the navigation, the project cards and the contact footer |
 | `src/scripts/coast.ts` | The scene: colours, shaders, waves and drawing |
-| `src/scripts/hero.ts` | Starts, pauses and resizes the scene, and brings the projects into focus |
+| `src/scripts/hero.ts` | Starts, pauses and resizes the scene |
 | `src/scripts/site.ts` | The theme button |
 | `src/layouts/Base.astro` | Page head, and the inline script that applies a saved theme before first paint |
 | `public/media/<project>/` | Demo videos and screenshots |

@@ -59,4 +59,14 @@ const person = {
       }
     </dl>
   </section>
+
+  <script is:inline>
+    // What comes after the name stays out of focus until someone goes there.
+    {
+      const focus = () => document.documentElement.classList.add('focused')
+      addEventListener('scroll', focus, { once: true, passive: true })
+      for (const section of document.querySelectorAll('#projects, #about'))
+        for (const type of ['pointerenter', 'focusin']) section.addEventListener(type, focus, { once: true })
+    }
+  </script>
 </Base>
