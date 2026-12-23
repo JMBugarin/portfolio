@@ -33,6 +33,20 @@ test('the projects come into focus on the first scroll', async ({ page }) => {
   await expect.poll(() => veiled(page)).toBe(false)
 })
 
+test('section links bring projects into focus when the page cannot scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 3400 })
+  await page.goto('/')
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
+  expect(await veiled(page)).toBe(true)
+  await page.getByRole('banner').getByRole('link', { name: 'Projects' }).click()
+  await expect(page).toHaveURL(/#projects$/)
+  await expect.poll(() => veiled(page)).toBe(false)
+
+  await page.goto('about:blank')
+  await page.goto('/#projects')
+  await expect.poll(() => veiled(page)).toBe(false)
+})
+
 test('the blur stays out of print and out of the way of more contrast', async ({ page }) => {
   await page.goto('/')
   expect(await veiled(page)).toBe(true)
