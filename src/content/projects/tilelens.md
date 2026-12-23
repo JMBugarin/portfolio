@@ -37,7 +37,7 @@ next:
   - "Let it learn the game's real dictionary, so rejected words get blocked and missing valid words get allowed."
   - "Add more games through the profile format, instead of one game's colors and layout."
   - "Support Windows and Linux capture. It has only been tested on macOS with Apple silicon."
-  - "Test on more machines, Discord's own fullscreen, and blank tiles, none of which were seen in live testing."
+  - "Test on more machines and in Discord's own fullscreen, which live testing hasn't covered."
 media:
   - kind: video
     group: demo

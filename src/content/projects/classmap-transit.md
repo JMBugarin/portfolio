@@ -3,7 +3,7 @@ title: Classmap Transit
 order: 4
 letter: 2
 short: the service behind Classmap's live buses
-description: The Go service behind Classmap's live buses. It takes in Santa Cruz METRO's realtime feed, keeps it in PostgreSQL and says how fresh every answer is.
+description: The Go service behind Classmap's live buses. It takes in Santa Cruz METRO's realtime feed, keeps it in PostgreSQL and says how fresh its bus data is.
 result:
   value: 1.65 ms
   label: p95 for departures at 100 requests a second, measured inside the same AWS zone.
