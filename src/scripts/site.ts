@@ -2,6 +2,7 @@ declare global {
   function applyTheme(choice?: 'light' | 'dark'): void
 }
 
+let switching: ViewTransition | undefined
 const root = document.documentElement
 const system = matchMedia('(prefers-color-scheme: dark)')
 const button = document.querySelector<HTMLButtonElement>('.theme')!
@@ -26,7 +27,8 @@ button.addEventListener('click', () => {
   }
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
   root.classList.add('switching')
-  document.startViewTransition(change).finished.finally(() => root.classList.remove('switching'))
+  const transition = (switching = document.startViewTransition(change))
+  transition.finished.finally(() => transition === switching && root.classList.remove('switching'))
 })
 system.addEventListener('change', changed)
 changed()
