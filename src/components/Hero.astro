@@ -5,42 +5,47 @@ import wideDay from '../assets/scene/wide-day.avif'
 import wideNight from '../assets/scene/wide-night.avif'
 import { href, site } from '../data/site'
 
-const tall = '(max-width: 700px) and (orientation: portrait)' // the same query shapes .scene
+const tall = '((max-width: 480px) or ((max-width: 700px) and (orientation: portrait)))' // the same query shapes .frame
+const alt =
+  'My name in marquee letters, afloat in a calm bay. Behind it are the Santa Cruz Boardwalk, a sailboat, a lighthouse on a sandstone point and a line of mountains.'
 ---
 
-<h1 class="sr-only">{site.name}</h1>
-<div class="scene">
-  <picture>
-    <source media={`(prefers-color-scheme: dark) and ${tall}`} srcset={tallNight.src} />
-    <source media="(prefers-color-scheme: dark)" srcset={wideNight.src} />
-    <source media={tall} srcset={tallDay.src} />
-    <img
-      src={wideDay.src}
-      alt="My name in rounded letters, afloat on a calm bay. Behind it are a sailboat, a lighthouse on a stone jetty and a line of mountains."
-      width={wideDay.width}
-      height={wideDay.height}
-      fetchpriority="high"
-    />
-  </picture>
-  <script is:inline>
-    applyTheme()
-  </script>
-  <canvas aria-hidden="true"></canvas>
-  <button type="button" class="motion" aria-label="Pause the motion" hidden><span></span></button>
-</div>
-<div class="wrap pitch">
-  <div class="lead">
-    <p>
-      I'm a computer science student at UC Santa Cruz. I build systems and measure them: a learned cache policy in Rust, a live bus
-      service in Go, and the campus map it feeds.
-    </p>
-    <p>I'm looking for a software engineering internship for summer 2027.</p>
+<div class="hero">
+  <div class="scene">
+    <div class="frame">
+      <picture>
+        <source media={`(prefers-color-scheme: dark) and ${tall}`} srcset={tallNight.src} />
+        <source media="(prefers-color-scheme: dark)" srcset={wideNight.src} />
+        <source media={tall} srcset={tallDay.src} />
+        <img src={wideDay.src} alt={alt} width={wideDay.width} height={wideDay.height} loading="lazy" />
+      </picture>
+    </div>
+    <canvas role="img" aria-label={alt}></canvas>
+    <script is:inline>
+      // The still picture only loads for visitors who won't get the live scene.
+      {
+        const canvas = document.querySelector('.scene canvas')
+        const options = { alpha: true, antialias: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true }
+        const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+        if (calm || !canvas.getContext('webgl2', options)) canvas.parentElement.classList.add('still')
+        applyTheme()
+      }
+    </script>
+    <button type="button" class="motion" aria-label="Pause the motion" hidden><span></span></button>
   </div>
-  <ul class="actions">
-    <li><a class="button" href={href(site.resume)}>Résumé (PDF)</a></li>
-    <li><a href={site.github}>GitHub</a></li>
-    <li><a href={site.linkedin}>LinkedIn</a></li>
-  </ul>
+  <div class="wrap pitch">
+    <h1 class="sr-only">{site.name}</h1>
+    <p>I'm a computer science student at UC Santa Cruz, looking for a software engineering internship for summer 2027.</p>
+    <ul class="actions">
+      <li>
+        <a class="button" href="#projects">
+          See my projects
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9" /></svg>
+        </a>
+      </li>
+      <li><a class="button quiet" href={href(site.resume)}>Résumé</a></li>
+    </ul>
+  </div>
 </div>
 <script>
   import '../scripts/hero'

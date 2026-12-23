@@ -1,16 +1,17 @@
 ---
 import { getCollection, render } from 'astro:content'
+import Cards from '../../components/Cards.astro'
 import MediaFigure from '../../components/MediaFigure.astro'
 import { href, site } from '../../data/site'
 import Base from '../../layouts/Base.astro'
 
 export async function getStaticPaths() {
   const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order)
-  return projects.map((project, i) => ({ params: { id: project.id }, props: { project, next: projects[(i + 1) % projects.length]! } }))
+  return projects.map((project, i) => ({ params: { id: project.id }, props: { project, total: projects.length, others: [...projects, ...projects].slice(i + 1, i + 4) } }))
 }
 
-const { project, next: following } = Astro.props
-const { title, description, stack, code, live, result, problem, solution, results, struggles, next, media } = project.data
+const { project, total, others } = Astro.props
+const { title, tint, description, stack, code, live, result, problem, solution, results, struggles, next, media } = project.data
 const { Content } = await render(project)
 const inGroup = (group: string) => media.filter((item) => item.group === group)
 const demos = inGroup('demo')
@@ -18,34 +19,36 @@ const screens = inGroup('interface').sort((a, b) => a.width / a.height - b.width
 const figures = inGroup('results')
 ---
 
-<Base title={`${title} · ${site.name}`} description={description}>
-  <article class="wrap project">
+<Base title={`${title} · ${site.name}`} description={description} bars={tint}>
+  <article class="project" style={`--tint: light-dark(${tint.join()})`}>
     <header>
-      <h1>{title}</h1>
-      <p class="lead">{description}</p>
-      <p class="result">{result.value} {result.label}</p>
-      <ul class="actions">
-        <li><a class="button" href={code}>Code on GitHub</a></li>
-        {live && <li><a href={live.url}>{live.label}</a></li>}
-      </ul>
+      <div class="wrap">
+        <h1>{title}</h1>
+        <p class="lead">{description}</p>
+        <p class="result">{result.value} {result.label}</p>
+        <ul class="actions">
+          <li><a class="button" href={code}>Code on GitHub</a></li>
+          {live && <li><a class="button quiet" href={live.url}>{live.label}</a></li>}
+        </ul>
+      </div>
     </header>
 
     {
       demos.length > 0 && (
-        <section aria-labelledby="demo">
+        <section class="wrap" aria-labelledby="demo">
           <h2 id="demo">{demos.length > 1 ? 'Demos' : 'Demo'}</h2>
           <div class="shots">{demos.map((item) => <MediaFigure item={item} />)}</div>
         </section>
       )
     }
 
-    <section class="split" aria-labelledby="results">
+    <section class="wrap split" aria-labelledby="results">
       <h2 id="results">Results</h2>
       <ul class="dots">{results.map((item) => <li>{item}</li>)}</ul>
       {figures.length > 0 && <div class="shots">{figures.map((item) => <MediaFigure item={item} />)}</div>}
     </section>
 
-    <section class="split" aria-labelledby="why">
+    <section class="wrap split" aria-labelledby="why">
       <h2 id="why">Why I built it</h2>
       <div class="prose">
         <h3>The problem</h3>
@@ -58,14 +61,14 @@ const figures = inGroup('results')
 
     {
       screens.length > 0 && (
-        <section aria-labelledby="screens">
+        <section class="wrap" aria-labelledby="screens">
           <h2 id="screens">Screens</h2>
           <div class="shots">{screens.map((item) => <MediaFigure item={item} />)}</div>
         </section>
       )
     }
 
-    <section class="more" aria-label="More detail">
+    <section class="wrap more" aria-label="More detail">
       {
         struggles.length > 0 && (
           <details>
@@ -95,9 +98,11 @@ const figures = inGroup('results')
       }
     </section>
 
-    <nav class="onward" aria-label="Projects">
-      <a href={href('#projects')}>All projects</a>
-      <a href={href(`projects/${following.id}/`)}>Next: {following.data.title}</a>
-    </nav>
   </article>
+
+  <section class="wrap onward" aria-labelledby="others">
+    <h2 id="others">More projects</h2>
+    <a href={href('#projects')}>See all {total}</a>
+    <Cards projects={others} />
+  </section>
 </Base>

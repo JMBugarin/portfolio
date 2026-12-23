@@ -1,15 +1,23 @@
 ---
 import { href, site } from '../data/site'
+
+const home = Astro.url.pathname === href()
 ---
 
 <header class="nav">
   <a class="brand" href={href()} aria-label={`${site.name}, home`}>
-    <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><circle cx="16" cy="16" r="16" /><path d="M19 9v9.5a4.25 4.25 0 0 1-8.2 1.6" /></svg>
+    <img src={href('favicon.svg')} alt="" width="56" height="56" />
+    {!home && <span class="name" aria-hidden="true">{site.name}</span>}
   </a>
   <nav aria-label="Sections">
-    <a href={href('#projects')}>Projects</a>
+    <a class="chip" href={href('#projects')}>Projects</a>
     <a href={href('#about')}>About</a>
-    <a href={href('#contact')}>Contact</a>
+    <a href="#contact">Contact</a>
   </nav>
-  <button type="button" class="theme" aria-label="Switch to dark theme"><span></span></button>
+  <button type="button" class="theme" aria-label="Switch to dark theme">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <path class="moon" d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z" />
+      <g class="sun"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></g>
+    </svg>
+  </button>
 </header>

@@ -1,13 +1,11 @@
 ---
-import type { ImageMetadata } from 'astro'
 import { getCollection } from 'astro:content'
+import Cards from '../components/Cards.astro'
 import Hero from '../components/Hero.astro'
-import Lit from '../components/Lit.astro'
 import { href, site } from '../data/site'
 import Base from '../layouts/Base.astro'
 
 const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order)
-const cards = import.meta.glob<ImageMetadata>('../assets/cards/*.avif', { eager: true, import: 'default' })
 const person = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -18,72 +16,47 @@ const person = {
 }
 ---
 
-<Base title={`${site.name} · Software engineering student`} description={site.description}>
+<Base title={`${site.name} · Software engineering student`} description={site.description} bars={['#b5d5e4', '#1f2a40']}>
   <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(person)} />
 
   <Hero />
 
   <section class="wrap" id="projects" aria-labelledby="projects-title">
     <h2 id="projects-title">Projects</h2>
-    <ul class="cards">
+    <Cards projects={projects} />
+  </section>
+
+  <section class="wrap" id="about" aria-labelledby="about-title">
+    <div class="split">
+      <img class="portrait" src={href('favicon.svg')} alt="A drawing of me with messy dark hair and glasses, in front of the sea" width="320" height="320" loading="lazy" />
+      <div>
+        <h2 id="about-title">About</h2>
+        <p class="lead">
+          I'm in my third year of computer science at UC Santa Cruz, with a minor in computer engineering. I like problems where the
+          answer is a number I can check, like a cache hit ratio, a search time or an API's p95 latency.
+        </p>
+        <p class="lead">
+          When something goes wrong I write it down. The project pages list the bugs that cost me the most time and what fixed them.
+        </p>
+      </div>
+    </div>
+    <dl class="facts">
+      <div>
+        <dt>Education</dt>
+        <dd>B.S. Computer Science, UC Santa Cruz, expected June 2028. Computer Engineering minor. Sabatte Scholarship.</dd>
+      </div>
+      <div>
+        <dt>Award</dt>
+        <dd>Winner, DesignVerse Hackathon at UC Riverside, May 2026, with a team of five.</dd>
+      </div>
       {
-        projects.map(({ id, data: { title, summary } }) => (
-          <li>
-            <Lit day={cards[`../assets/cards/${id}-day.avif`]!} night={cards[`../assets/cards/${id}-night.avif`]!} />
-            <h3>
-              <a href={href(`projects/${id}/`)}>{title}</a>
-            </h3>
-            <p>{summary}</p>
-          </li>
+        site.toolbox.map(({ label, items }) => (
+          <div>
+            <dt>{label}</dt>
+            <dd>{items.join(', ')}</dd>
+          </div>
         ))
       }
-    </ul>
+    </dl>
   </section>
-
-  <section class="wrap split" id="about" aria-labelledby="about-title">
-    <h2 id="about-title">About</h2>
-    <div>
-      <p class="lead">
-        I'm in my third year of computer science at UC Santa Cruz, with a minor in computer engineering. I like problems where the
-        answer is a number I can check, like a cache hit ratio, a search time or an API's p95 latency.
-      </p>
-      <p class="lead">
-        When something goes wrong I write it down. The project pages list the bugs that cost me the most time and what fixed them.
-      </p>
-      <dl class="facts">
-        <div>
-          <dt>Education</dt>
-          <dd>B.S. Computer Science, UC Santa Cruz, expected June 2028. Computer Engineering minor. Sabatte Scholarship.</dd>
-        </div>
-        <div>
-          <dt>Award</dt>
-          <dd>Winner, DesignVerse Hackathon at UC Riverside, May 2026, with a team of five.</dd>
-        </div>
-        {
-          site.toolbox.map(({ label, items }) => (
-            <div>
-              <dt>{label}</dt>
-              <dd>{items.join(', ')}</dd>
-            </div>
-          ))
-        }
-      </dl>
-    </div>
-  </section>
-
-  <footer class="wrap split" id="contact" aria-labelledby="contact-title" slot="after">
-    <h2 id="contact-title">Contact</h2>
-    <div>
-      <ul class="contact">
-        <li><a href={`mailto:${site.email}`}>{site.email}</a></li>
-        <li><a href={site.linkedin}>LinkedIn</a></li>
-        <li><a href={site.github}>GitHub</a></li>
-        <li><a href={href(site.resume)}>Résumé (PDF)</a></li>
-      </ul>
-      <p class="credits">
-        The mountains behind my name come from USGS elevation data for the range north of the bay. The scene's model and shaders are
-        in <a href={`${site.github}/portfolio`}>this site's repo</a>.
-      </p>
-    </div>
-  </footer>
 </Base>

@@ -18,6 +18,8 @@ const projects = defineCollection({
   schema: z.object({
     title: z.string(),
     order: z.number(),
+    /** Its pale colour, by day and by night. */
+    tint: z.tuple([z.string(), z.string()]),
     /** The line on the project's card. */
     summary: z.string(),
     description: z.string(),

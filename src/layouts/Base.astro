@@ -1,6 +1,9 @@
 ---
+import '@fontsource-variable/fraunces/soft.css'
+import heading from '@fontsource-variable/fraunces/files/fraunces-latin-soft-normal.woff2?url'
 import '@fontsource-variable/sn-pro/wght.css'
-import font from '@fontsource-variable/sn-pro/files/sn-pro-latin-wght-normal.woff2?url'
+import text from '@fontsource-variable/sn-pro/files/sn-pro-latin-wght-normal.woff2?url'
+import Contact from '../components/Contact.astro'
 import Nav from '../components/Nav.astro'
 import { href } from '../data/site'
 import '../styles/site.css'
@@ -8,8 +11,10 @@ import '../styles/site.css'
 interface Props {
   title: string
   description: string
+  /** Colours for the browser's own bars, by day and by night. */
+  bars?: [day: string, night: string]
 }
-const { title, description } = Astro.props
+const { title, description, bars = ['#f6f3ec', '#1a2230'] } = Astro.props
 const absolute = (path: string) => new URL(path, Astro.site).href
 ---
 
@@ -20,8 +25,8 @@ const absolute = (path: string) => new URL(path, Astro.site).href
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f2" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0f0f" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content={bars[0]} />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content={bars[1]} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
@@ -29,11 +34,11 @@ const absolute = (path: string) => new URL(path, Astro.site).href
     <meta property="og:image" content={absolute(href('og.jpg'))} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The name Joshua Bugarin in rounded letters afloat at night, lit by the beam of a lighthouse" />
+    <meta property="og:image:alt" content="The name Joshua Bugarin in marquee letters, afloat in front of the Santa Cruz Boardwalk and a lighthouse" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href={absolute(Astro.url.pathname)} />
     <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
-    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+    {[heading, text].map((font) => <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />)}
     <script is:inline>
       // A saved choice beats the system setting, so point every prefers-color-scheme query at it.
       function applyTheme(choice) {
@@ -47,6 +52,11 @@ const absolute = (path: string) => new URL(path, Astro.site).href
         }
       }
       document.documentElement.classList.add('js')
+      // Everything arrives on a fresh visit or a reload. Back from a project page, it is simply there.
+      {
+        const kind = performance.getEntriesByType('navigation')[0]?.type
+        if (kind === 'reload' || (kind !== 'back_forward' && !document.referrer.startsWith(location.origin))) document.documentElement.classList.add('fresh')
+      }
       try {
         applyTheme(localStorage.theme)
       } catch {}
@@ -57,7 +67,7 @@ const absolute = (path: string) => new URL(path, Astro.site).href
     <a class="skip" href="#main">Skip to content</a>
     <Nav />
     <main id="main"><slot /></main>
-    <slot name="after" />
+    <Contact />
     <script is:inline>
       applyTheme()
     </script>

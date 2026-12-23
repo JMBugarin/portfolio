@@ -1,6 +1,7 @@
 ---
 title: Internship Radar
 order: 5
+tint: ['#e2deec', '#474763']
 summary: Checks two public internship lists through the day and ranks the roles that fit.
 description: Checks two public internship lists through the day, keeps the software roles that fit, ranks them against a résumé profile and can alert your phone. It's a template anyone can copy.
 result:
