@@ -24,7 +24,7 @@ results:
   - "Chat trace, 2% cache, held-out hour: LRU 24.36%, the ATC'25 policy 27.97%, Pacer 30.19%. The offline-optimal Belady policy reaches 55.16%."
   - "Better than the best tuned heuristic in 13 of 16 trace and size cells, tied in 3, worse in 0."
   - "A live replay on a laptop (0.6B model through MLX) cut mean time to first token by 1.2% against LRU (95% CI 0.1 to 2.4%). The gain is small. The run was there to check the mechanics end to end."
-  - "Frozen serving run on a synthetic workload (protocol v4): Pacer was 0.37 to 0.44 ms faster than LRU in mean time to first token in all four paired repeats, about 2.5%. All 664 served cache hits were bitwise equal to a full prefill."
+  - "Frozen serving run on a synthetic workload (protocol v4): Pacer was 0.37 to 0.44 ms faster than LRU in mean time to first token in all four paired repeats, about 2.5%. Median and p95 did not change. All 664 served cache hits were bitwise equal to a full prefill."
   - "14 Rust tests and 462 Python tests pass in CI."
 struggles:
   - issue: "My first learned policy lost to LRU. It imitated Belady from logged cache states and picked the right candidate 97.7% of the time on held-out decisions, but in the simulator it ended up 4.3 points below LRU at 10% cache on chat. Its target never asked the eviction question."
