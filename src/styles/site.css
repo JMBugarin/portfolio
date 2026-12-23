@@ -277,8 +277,8 @@ footer {
   background: linear-gradient(
     light-dark(#b2d2e1, #1f2a40),
     light-dark(#dfe9ea, #38445f) 28%,
-    light-dark(#fdeada, #77708f) 50%,
-    light-dark(#a9ced0, #2b4058) 51%,
+    light-dark(#fdeada, #77708f) 53%,
+    light-dark(#a9ced0, #2b4058) 54%,
     light-dark(#c3e4dc, #1c2c44) 84%,
     var(--page) 92%
   );

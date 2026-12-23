@@ -360,7 +360,7 @@ void main() {
   shown = mix(shown, srgb(FOAM), clamp(line, 0., 1.) * mix(.95, .34, uNight));
   float water = smoothstep(-.0012, .0012, depth);
   float wet = smoothstep(-.05, -.002, y - uSand - lace * .8 - .012) * .55;
-  color = vec4(mix(mix(sand, srgb(DEEP), .16), shown, water) + grain(gl_FragCoord.xy) / 220., 1) * max(water, wet);
+  color = vec4(mix(mix(sand, srgb(DEEP), .16), shown, water) + grain(gl_FragCoord.xy) / 220., 1) * max(water, wet) * smoothstep(0., .03, y);
 }`
 
 type Uniforms = Record<string, WebGLUniformLocation>
