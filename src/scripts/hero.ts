@@ -124,6 +124,7 @@ if (matchMedia('(hover: hover)').matches) {
 }
 pause.addEventListener('click', () => {
   playing = !playing
+  since = ARRIVED // early on, the name is still under water
   root.classList.toggle('paused', !playing)
   pause.setAttribute('aria-label', playing ? 'Pause the motion' : 'Play the motion')
   wake()

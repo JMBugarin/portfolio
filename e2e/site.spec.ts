@@ -101,6 +101,23 @@ test('the name moves, and the button stops it', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
 })
 
+test('pausing during the arrival still leaves the whole name in view', async ({ page }) => {
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      const button = document.querySelector<HTMLButtonElement>('.motion:not([hidden])')
+      if (!button) return
+      observer.disconnect()
+      button.click()
+    }).observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
+  await page.waitForTimeout(1000) // the scene fades in
+  // The letters are coral. Without them, this strip is blue water.
+  const { channels } = await sharp(await page.screenshot({ clip: { x: 130, y: 500, width: 440, height: 40 } })).stats()
+  expect(channels[0]!.mean - channels[2]!.mean).toBeGreaterThan(15)
+})
+
 for (const paused of [false, true]) {
   test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
     const problems: string[] = []
