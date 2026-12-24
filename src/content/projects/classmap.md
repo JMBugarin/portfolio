@@ -37,8 +37,8 @@ struggles:
 next:
   - "Walk the audit lists. No room has been checked on foot yet, and a student's tip only shows after someone has checked it there."
   - "Try live directions and the Bus hand-off on real walks. Both are tested in browsers and simulators, not on a phone in motion."
-  - "Get the app onto real phones. It has only run in simulators so far, and the hosted web map is the public version."
-  - "Bring on-device photo import to the Android app, and test the web reader on real MyUCSC screenshots."
+  - "Get the app onto other people's phones. So far it has run on mine and in simulators, and the hosted web map is the public version."
+  - "Fix photo import on real photos, bring it to the Android app, and test the web reader on real MyUCSC screenshots."
   - "Add web push reminders, which need a push server, and update term dates and bus schedules each term automatically."
 media:
   - kind: video
@@ -136,6 +136,7 @@ media:
 
 ### Limits
 
-- The app has been tested in the iOS Simulator, not on a physical phone, and isn't on an app store.
+- I ran the November 17 build on my iPhone Air. Everything on my checklist worked except photo import, which read 4 of 6 classes from a photographed schedule. I haven't fixed that yet.
+- Builds since then have only run in the iOS Simulator, and the app isn't on an app store.
 - Photo import in the app is iOS only. The web map reads photos in the browser.
 - Not affiliated with UC Santa Cruz.
