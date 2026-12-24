@@ -751,11 +751,12 @@ def sloop():
     parts.append(rod('boom', (.22, 0, .74), (-1.12, .1, .7), .018, '#c9a883', 6))
 
     def stripes(co, normal):
-        band = (np.abs(co[:, 2] - 1.75) < .13) | (np.abs(co[:, 2] - 1.35) < .07)
+        row = co[:, 2] - (co[:, 0] - .18) * .04 / 1.26  # the same all along a row of the cloth
+        band = (np.abs(row - 1.75) < .13) | (np.abs(row - 1.35) < .07)
         return mix(np.tile(rgb('#fdf6e8'), (len(co), 1)), rgb('#e39a82'), band.astype(float))
 
     parts.append(sail('main', (.18, 0, .8), (-1.08, .1, .76), (.2, 0, 3.66), .17, stripes, 64))
-    parts.append(sail('jib', (1.42, 0, .62), (.05, .16, .74), (.26, 0, 3.2), .15, '#fdf6e8'))
+    parts.append(sail('jib', (1.42, 0, .62), (.2, .16, .74), (.26, 0, 3.2), .15, '#fdf6e8'))
     flag = solid('pennant', [(.22, 0, 3.75), (.22, 0, 3.6), (-.2, .02, 3.68)], [(0, 1, 2), (2, 1, 0)])
     parts.append(sway(paint(flag, '#e39a82'), lambda p: max(0, .22 - p.x)))
     return join('sloop', parts)
