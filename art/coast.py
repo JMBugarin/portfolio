@@ -72,6 +72,7 @@ ALONG = SPAN / RUN
 FRONT = Vector((ALONG.y, -ALONG.x))  # towards the viewer
 FRONT_SLOPE, BACK_SLOPE = .78, .72
 DOORWAY = (-1.35, .75)  # no jack's leg may reach in front of the door
+FAR = 25  # only the widest screens show the jetty past here, so its stones are fewer and plainer
 CONCRETE, CORE = rgb('#cdd2ce'), rgb('#56625f')
 DAMP, WEED = rgb('#7a8c8a'), rgb('#6c9082')
 STONES = [rgb(c) for c in ('#9aa6a3', '#a5afab', '#8f9b98', '#a3aca6', '#adb4ae', '#9da59d', '#aaa89d', '#a09f95')]
@@ -138,6 +139,7 @@ class Rubble:
         self.base, self.seed, self.jack = [], [], []  # one colour, noise offset and jack flag per vertex
         self.tree = None
         self.hubs = []
+        self.centres, self.radii = np.empty((0, 3)), np.empty(0)
 
     def keep(self, first, base, seed, jack):
         count = len(self.bm.verts) - first
@@ -177,7 +179,7 @@ class Rubble:
         """A quarry boulder: a ball flattened by a few breaks, then roughened, with its thin side along `up`."""
         bm = self.bm
         first = len(bm.verts)
-        made = bmesh.ops.create_icosphere(bm, subdivisions=2 if max(size) > .4 else 1, radius=1)['verts']
+        made = bmesh.ops.create_icosphere(bm, subdivisions=2 if max(size) > .4 and at.x < FAR else 1, radius=1)['verts']
         worn = rng.uniform(.9, 1)
         cuts = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized(), rng.uniform(.45, .85)) for _ in range(rng.randint(7, 13) + (5 if max(size) > .45 else 0))]
         seed = rng.uniform(0, 99)
@@ -193,17 +195,16 @@ class Rubble:
             v.co = at + spin @ Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
         self.keep(first, base * rng.uniform(.93, 1.06), seed, False)
 
-    def riprap(self, rng):
+    def riprap(self, rng, wide, deep, finish, share=1.):
         """Quarry stone packed over the faces the viewer sees: a row along the crest, then the big stones, then smaller ones in the gaps."""
-        centres, radii = np.empty((0, 3)), np.empty(0)
         # Smallest and largest stone, tries, and how far from the walk's edge the stones may lie
         for low, high, tries, band in ((.28, .4, 1800, (-.15, .3)), (.52, .64, 420, (.8, 2.3)), (.34, .5, 2600, (-.2, 2.5)), (.24, .32, 3600, (-.2, 2.5)), (.17, .23, 3600, (-.2, 2.5))):
-            for _ in range(tries):
-                x, y = rng.uniform(-6.8, 17.5), rng.uniform(-5.4, 1.4)
+            for _ in range(round(tries * share)):
+                x, y = rng.uniform(*wide), rng.uniform(*deep)
                 s, q, d = frame(x, y)
                 out = Vector((x, y)) - START if s < 0 else FRONT
                 reach = d - walk(s)
-                if q < -.3 or not band[0] < reach < band[1] or s > 19.5 or out.length < 1e-6:
+                if q < -.3 or not band[0] < reach < band[1] or s > finish or out.length < 1e-6 or (x > FAR and high < .33):
                     continue
                 out = out.normalized()
                 z = mound(x, y)[0]
@@ -214,9 +215,9 @@ class Rubble:
                 limit = LEDGE + (-.12 if -1.6 < x < .9 else rng.uniform(.05, .3))
                 if at.z + .8 * max(size) > limit or at.z + .8 * max(size) < .1:
                     continue
-                if len(radii) and (np.linalg.norm(centres - np.array(at), axis=1) < .66 * (radii + r)).any():
+                if (np.linalg.norm(self.centres - np.array(at), axis=1) < .66 * (self.radii + r)).any():
                     continue
-                centres, radii = np.vstack([centres, np.array(at)]), np.append(radii, r)
+                self.centres, self.radii = np.vstack([self.centres, np.array(at)]), np.append(self.radii, r)
                 self.stone(rng, size, at, (lean + Vector((rng.gauss(0, .45), rng.gauss(0, .45), rng.gauss(0, .45)))).normalized(), rng.choice(STONES))
 
     def jack_at(self, rng, at, legs, tone):
@@ -294,7 +295,8 @@ def jetty():
     rng = random.Random(11)
     pile = Rubble()
     pile.core()
-    pile.riprap(rng)
+    pile.riprap(rng, (-6.8, 17.5), (-5.4, 1.4), 19.5)
+    pile.riprap(random.Random(12), (17.5, 40), (-2.6, 2.5), RUN, .65)  # a wide, low window shows these
     pile.settle()
     # A few jacks on the face the viewer sees, wedged among the stone
     for s, off, size in ((4.6, 1.15, .42), (8.2, 1.4, .44), (11.4, 1.1, .4), (15, 1.3, .42)):
