@@ -2,7 +2,7 @@
 
 **[jmbugarin.github.io/portfolio](https://jmbugarin.github.io/portfolio/)**
 
-The front page is a small, pale bay that keeps moving. My name floats in the swell as a row of boardwalk signs, in front of the Santa Cruz Boardwalk, a sailboat and a lighthouse on a sandstone point. The theme button sends the sun down, and the signs, the rides and the lighthouse light up.
+The front page is a small, pale bay that keeps moving. My name floats in the swell as a row of boardwalk signs, in front of the Santa Cruz Boardwalk, a sailboat and Walton Lighthouse on its jetty of concrete jacks. The letters jump out of the water when the page opens, and the rings they leave rock the boat. Every few seconds the bulbs of one letter flicker. The theme button sends the sun down, and the signs, the rides and the lighthouse light up, with a green lamp like the real one.
 
 It is a static Astro 7 site. The scene is plain WebGL2 with no 3D library, and Python scripts model everything in Blender.
 
@@ -21,9 +21,11 @@ npm run e2e      # Playwright against the built site, needs Chrome
 | --- | --- |
 | `src/content/projects/*.md` | One file per project. `src/content.config.ts` has the schema |
 | `src/data/site.ts` | Name, links and toolbox |
+| `src/data/projects.ts` | Puts the projects in order, newest first |
 | `src/styles/site.css` | All the styles, with the colours at the top |
-| `src/components/` | The front page scene, the navigation, the project cards and the contact footer |
+| `src/components/` | The front page scene, the navigation, my portrait, the project cards and the contact footer |
 | `src/scripts/coast.ts` | The scene: colours, shaders, waves and drawing |
+| `src/scripts/motion.ts` | The letters' jump, the rings and the flicker. It needs no graphics, so the tests import it |
 | `src/scripts/hero.ts` | Starts, pauses and resizes the scene |
 | `src/scripts/site.ts` | The theme button |
 | `src/layouts/Base.astro` | Page head, and the inline script that applies a saved theme before first paint |
@@ -32,11 +34,15 @@ npm run e2e      # Playwright against the built site, needs Chrome
 
 ## How the scene works
 
-`art/coast.py` models the letters, the point with its lighthouse, the boardwalk, the sailboat and a gull. It works out how much open sky each spot can see and packs everything into one gzipped mesh. `coast.ts` unpacks the mesh in the browser and draws it.
+`art/coast.py` models the letters, the jetty with Walton Lighthouse, the boardwalk, the sailboat and a gull. It works out how much open sky each spot can see and packs everything into one gzipped mesh. `coast.ts` unpacks the mesh in the browser and draws it.
+
+The jetty is a rubble core under a concrete walk, with courses of four-legged jacks piled up its face and round its end, as on the real breakwater. The lighthouse has the real proportions: a tapering white tower with a teal band under the gallery, a green lamp and a bronze cap. The boardwalk follows photographs of the real one: the Casino and its dome, the Giant Dipper with a train that goes round its track, the Ferris wheel, the Double Shot and the Logger's Revenge.
 
 Every colour in the scene has three values: morning, sunset and night. One number moves all of them, so the theme button can play a short sunset on the way from day to night.
 
 The water is a grid that six long waves push up and down. Twelve shorter waves only bend the light. The letters and the boat ride the same six waves, so they sit in the water. For the reflections, the scene is first drawn upside down at half size.
+
+Each letter is a damped spring. It starts under water and is let go 0.1 s after the letter before it. Whenever its foot crosses the surface it sends a ring over the water. The water shader draws the rings and the boat reads the same formulas on the CPU, so it starts to rock when the first ring reaches it, about three seconds later. About every five seconds one letter's bulbs dip a few times, like a loose bulb. The schedule comes from a hash of the time, so it needs no state and `motion.ts` can be tested without a browser.
 
 The theme choice is saved in `localStorage`, and `applyTheme` points every `prefers-color-scheme` query at it. Without a saved choice the system setting decides, even without JavaScript.
 
@@ -59,6 +65,8 @@ npm run build
 npm run preview        # leave this running
 node art/poster.mjs    # in a second terminal
 ```
+
+Projects are listed newest first by the `started` date in their front matter, which is the date of the first commit. The cards show it as a month.
 
 `node art/cards.mjs` makes the pictures on the project cards. Four are crops of the screenshots in `public/media`. The Pacer chart and the Parity terminal are drawn from real output.
 
