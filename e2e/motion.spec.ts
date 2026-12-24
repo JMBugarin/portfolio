@@ -195,20 +195,11 @@ test.describe('a loose bulb', () => {
   })
 
   test('each event is a handful of short dips on one existing letter', () => {
-    for (const { letter, start, end, dips } of events) {
-      expect(Number.isInteger(letter)).toBe(true)
-      expect(letter).toBeGreaterThanOrEqual(0)
-      expect(letter).toBeLessThan(LETTERS)
-      expect(dips.length).toBeGreaterThanOrEqual(3)
-      expect(dips.length).toBeLessThanOrEqual(5)
-      expect(end - start).toBeLessThan(1.5)
-      for (const { length, depth } of dips) {
-        expect(length).toBeGreaterThanOrEqual(0.03)
-        expect(length).toBeLessThanOrEqual(0.12)
-        expect(depth).toBeGreaterThan(0.25)
-        expect(depth).toBeLessThanOrEqual(1)
-      }
-    }
+    const wrong = events.filter(({ letter, start, end, dips }) => {
+      const short = dips.every(({ length, depth }) => length >= 0.03 && length <= 0.12 && depth > 0.25 && depth <= 1)
+      return !(Number.isInteger(letter) && letter >= 0 && letter < LETTERS && dips.length >= 3 && dips.length <= 5 && end - start < 1.5 && short)
+    })
+    expect(wrong).toEqual([])
   })
 
   test('over time every letter gets its turn, and no letter hogs it', () => {
@@ -224,14 +215,12 @@ test.describe('a loose bulb', () => {
 
   test('the lamp dips and comes back, and never goes above full', () => {
     for (const event of events.slice(0, 200)) {
-      let low = 1
-      for (let time = event.start - 0.2; time < event.end + 0.4; time += 0.005) {
-        const light = brightness(event, time)
-        expect(light).toBeGreaterThanOrEqual(0)
-        expect(light).toBeLessThanOrEqual(1)
-        low = Math.min(low, light)
-      }
+      const light: number[] = []
+      for (let time = event.start - 0.2; time < event.end + 0.4; time += 0.005) light.push(brightness(event, time))
+      const low = Math.min(...light)
+      expect(low).toBeGreaterThanOrEqual(0)
       expect(low).toBeLessThan(0.7)
+      expect(Math.max(...light)).toBeLessThanOrEqual(1)
       expect(brightness(event, event.start - 0.2)).toBe(1)
       expect(brightness(event, event.end + 0.4)).toBe(1)
     }
