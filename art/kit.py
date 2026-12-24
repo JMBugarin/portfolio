@@ -10,7 +10,7 @@ from mathutils.geometry import delaunay_2d_cdt, interpolate_bezier
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = os.path.join(HERE, '../node_modules/@fontsource/caprasimo/files/caprasimo-latin-400-normal.woff2')
-MATTE, GLOSS, WINDOW, FACE = 0, 1, 2, 3  # a window glows at night, and a letter's face takes its colour from the shader
+MATTE, GLOSS, WINDOW, FACE, LENS = 0, 1, 2, 3, 4  # a window glows at night, a letter's face takes its colour from the shader, and the lighthouse lens glows green
 
 
 def rgb(code):

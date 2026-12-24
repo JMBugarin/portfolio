@@ -1,4 +1,4 @@
-"""Models the front page: the name as boardwalk signs, a lighthouse on a sandstone point, the Santa Cruz Boardwalk, a sloop and a gull.
+"""Models the front page: the name as boardwalk signs, Walton Lighthouse on its jetty of concrete jacks, the Santa Cruz Beach Boardwalk, a sloop and a gull.
 
 Writes one gzipped mesh for the WebGL scene: blender -b --factory-startup -P art/coast.py
 """
@@ -15,13 +15,13 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
-from mathutils.geometry import delaunay_2d_cdt
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from kit import GLOSS, HERE, WINDOW, airy, box, join, lathe, letters, mesh_object, nearest, paint, rgb, rod, smooth, solid, sway, winding
+from kit import GLOSS, HERE, LENS, MATTE, WINDOW, airy, box, join, lathe, letters, mesh_object, paint, rgb, rod, smooth, solid, sway
 
 RISE = .023  # tangent on screen for each degree the mountains rise
-LEDGE = 1.5  # height of the ground at the lighthouse
+LEDGE = 1.4  # height of the jetty's walk, and so of the lighthouse's foot
+TEAL = '#6fbfae'  # the lighthouse's band, a shade paler than the real one, and the Boardwalk's supports
 
 
 def fractal(x, y=0., z=0., octaves=4):
@@ -36,110 +36,91 @@ def place(x, y, z, turn=0.):
     return Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(turn), 4, 'Z')
 
 
-# The point ---------------------------------------------------------------------
-
-def resample(points, step):
-    """A closed smooth curve through some points, cut into even steps."""
-    p = np.array(points, float)
-    before, after, later = np.roll(p, 1, 0), np.roll(p, -1, 0), np.roll(p, -2, 0)
-    t = np.linspace(0, 1, 24, endpoint=False)[:, None, None]
-    curve = .5 * (2 * p + (after - before) * t + (2 * before - 5 * p + 4 * after - later) * t ** 2 + (3 * p - before - 3 * after + later) * t ** 3)
-    curve = curve.transpose(1, 0, 2).reshape(-1, 2)
-    along = np.concatenate(([0], np.cumsum(np.hypot(*np.diff(np.vstack((curve, curve[:1])), axis=0).T))))
-    at = np.linspace(0, along[-1], round(along[-1] / step), endpoint=False)
-    return np.column_stack([np.interp(at, along, np.append(curve[:, k], curve[0, k])) for k in (0, 1)])
+def bundle(name, rods, colour, steps=4, material=MATTE, least=.85):
+    """Thin rods that share a colour, as one object. A rod is two ends and a radius."""
+    bm = bmesh.new()
+    for a, b, radius in rods:
+        a, b = Vector(a), Vector(b)
+        if (b - a).length > 1e-5:
+            bmesh.ops.create_cone(bm, cap_ends=True, segments=steps, radius1=radius, radius2=radius, depth=(b - a).length, matrix=Matrix.Translation((a + b) / 2) @ (b - a).to_track_quat('Z', 'Y').to_matrix().to_4x4())
+    return airy(paint(smooth(mesh_object(name, bm), 50), colour, material), least)
 
 
-def outward(ring):
-    e = np.roll(ring, -1, 0) - np.roll(ring, 1, 0)
-    return np.column_stack((e[:, 1], -e[:, 0])) / np.hypot(*e.T)[:, None]
+def blocks(name, items, colour, material=MATTE, least=.85):
+    """Boxes that share a colour, as one object. A box is a size and a matrix."""
+    bm = bmesh.new()
+    for size, matrix in items:
+        bmesh.ops.create_cube(bm, size=1, matrix=matrix @ Matrix.Diagonal((*size, 1)))
+    return airy(paint(smooth(mesh_object(name, bm), 50), colour, material), least)
 
 
-def grid(name, rows, colours):
-    """A closed band of quads between rings of points, painted per point."""
-    n = len(rows[0])
-    faces = [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(len(rows) - 1) for i in range(n)]
-    tints = np.concatenate(colours)
-    return paint(solid(name, np.concatenate(rows), faces), lambda co, normal: tints)
+def gable(name, x, width, y, depth, z, peak, colour, over=.08):
+    """A pitched roof with its ridge along x."""
+    a, b = x - over, x + width + over
+    ys = (y - over, y + depth / 2, y + depth + over)
+    verts = [(a, ys[0], z), (b, ys[0], z), (b, ys[1], z + peak), (a, ys[1], z + peak), (a, ys[2], z), (b, ys[2], z)]
+    faces = [(0, 1, 2, 3), (3, 2, 5, 4), (0, 3, 4), (1, 5, 2), (0, 4, 5, 1)]
+    return airy(paint(smooth(solid(name, verts, faces), 50), colour), .8)
 
 
-CLIFF = [rgb(c) for c in ('#f1dcb8', '#dfbf92', '#ecd3a8', '#cda27a', '#e8caa0', '#d9b389')]
-GRASS, STRAW, SHADE = rgb('#a8bd84'), rgb('#d3d6a4'), rgb('#84a073')
+# The jetty ----------------------------------------------------------------------
 
-
-def strata(x, y, z, seed):
-    """A sandstone's bands at a spot: how far they stand out, and their colour."""
-    band = z * 1.75 + .07 * x + .42 * fractal(x * .3, y * .3, seed + z * .35)
-    wave = math.sin(band * 2 * math.pi)
-    layer = band * 2 - .25
-    a, b = CLIFF[math.floor(layer) % len(CLIFF)], CLIFF[(math.floor(layer) + 1) % len(CLIFF)]
-    t = layer % 1
-    return math.copysign(abs(wave) ** .6, wave), a + (b - a) * max(0, min(1, (t - .32) / .36))
+AXIS = (Vector((0, 0)), Vector((40, 3.8)))  # from the lighthouse towards the beach, a little away from the viewer
+CONCRETE = rgb('#d0d1cc')
+DAMP, WEED = rgb('#8e9088'), rgb('#7d8c72')
+LEGS = [Vector(v).normalized() for v in ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1))]
+UP = LEGS[0].rotation_difference(Vector((0, 0, 1))).to_matrix()
 
 
 def weather(tint, z, rough):
-    """Wet stone near the water, and weed at its edge."""
-    tint = mix(tint, rgb('#9a8369'), np.clip((.3 + .14 * rough - z) / .2, 0, 1) * .85)
-    return mix(tint, rgb('#6d7a5f'), np.clip((.08 + .07 * rough - z) / .08, 0, 1) * .85)
+    """Wet concrete and stone in the spray, and weed at the water's edge."""
+    tint = mix(tint, DAMP, np.clip((.7 + .25 * rough - z) / .5, 0, 1) * .75)
+    return mix(tint, WEED, np.clip((.16 + .1 * rough - z) / .16, 0, 1) * .7)
 
 
-def bluff(ring, height, seed, lean=.5, step=.2):
-    """A cliff around a closed outline: soft soil on hard, banded sandstone, with turf hanging over the edge."""
-    ring = resample(ring, step)
-    ring = ring + outward(ring) * np.array([fractal(*(p * .7), seed) * .42 + fractal(*(p * 2.2), seed + 9) * .1 for p in ring])[:, None]
-    n = outward(ring)
-    top = np.array([height(*p) for p in ring])
-    gully = np.array([max(0, fractal(*(p * .8), seed + 3) + .05) for p in ring])
-    cave = np.array([max(0, fractal(*(p * .55), seed + 6) - .12) for p in ring])
-    rows, colours = [], []
-    for t in np.linspace(1, 0, 15).tolist() + [-.25]:
-        z = top * t if t > 0 else np.full(len(ring), t)
-        hard, tint = zip(*(strata(*p, z_, seed) for p, z_ in zip(ring, z)))
-        rough = np.array([fractal(*(p * 2.7), z_ * 3 + seed) for p, z_ in zip(ring, z)])
-        soil = np.clip((z - top + .5 + .2 * rough) / .22, 0, 1)
-        out = lean * (1 - max(t, 0)) ** 1.4 + .075 * np.array(hard) * (1 - soil) + .07 * rough - .1 * soil
-        out -= gully * .6 * math.sin(math.pi * min(1, max(0, t) * .75 + .2)) + cave * 1.5 * math.exp(-((max(t, 0) - .16) / .2) ** 2)
-        rows.append(np.column_stack((ring + n * out[:, None], z)))
-        tint = np.array(tint) * (1 + .1 * rough[:, None]) * (1 - .25 * np.clip(gully, 0, 1)[:, None])
-        colours.append(weather(mix(tint, rgb('#c69d74') * (1 + .12 * rough[:, None]), soil * .85), z, rough))
-    parts = [smooth(grid('cliff', rows, colours), 58)]
-    # Turf rounds over the edge, and hangs lower where ice plant has taken hold.
-    mat = np.clip(np.array([fractal(*(p * .55), seed + 20) for p in ring]) * 2.4 - .1, 0, 1)
-    fringe = np.array([abs(fractal(*(p * 4), seed + 30)) for p in ring])
-    drop = .06 + .12 * fringe + .42 * mat * (.6 + fringe)
-    rows, colours = [], []
-    rng = random.Random(seed)
-    for out, down in ((-.42, 0), (-.14, -.05), (.06, -.01), (.11, .3), (.09, .75), (0, 1.05)):
-        lift = np.array([.03 * fractal(*(p * 5), down + seed) for p in ring])
-        z = top + .02 - (drop * down if down > 0 else down) + lift
-        rows.append(np.column_stack((ring + n * (out + .05 * mat * (down > 0) + lift - gully * .12)[:, None], z)))
-        patch = np.array([fractal(*(p * 1.7), seed + 40) for p in ring])
-        tint = mix(mix(np.tile(GRASS, (len(ring), 1)), STRAW, patch * 1.4 + .3), SHADE, np.full(len(ring), max(0, down) * .55))
-        bloom = np.array([rng.random() < .42 for _ in ring]) * mat * (down > 0)
-        colours.append(mix(mix(tint, rgb('#94a878'), mat * .6), rgb('#e59aa4'), bloom * .85))
-    parts.append(smooth(grid('lip', rows, colours), 60))
-    # The ground inside
-    inner = rows[0][:, :2]
-    a, b = inner, np.roll(inner, -1, 0)
-    low, high = inner.min(0), inner.max(0)
-    spots = [np.array((x + rng.uniform(-.15, .15), y + rng.uniform(-.15, .15))) for x in np.arange(low[0], high[0], .55) for y in np.arange(low[1], high[1], .55)]
-    spots = np.array(spots)
-    spots = spots[(winding(spots, a, b) != 0)]
-    spots = spots[nearest(spots, a, b)[0] > .25]
-    co, _, faces, source, *_ = delaunay_2d_cdt([Vector(p) for p in np.vstack((inner, spots))], [(i, (i + 1) % len(inner)) for i in range(len(inner))], [], 1, 1e-5)
-    co = np.array([v[:] for v in co])
-    edge = [next((i for i in some if i < len(inner)), None) for some in source]
-    z = [rows[0][i][2] if i is not None else height(*p) + .03 + .05 * fractal(*(p * 1.3), seed) for i, p in zip(edge, co)]
-    tints = mix(np.tile(GRASS, (len(co), 1)), STRAW, np.array([fractal(*(p * 1.7), seed + 40) * 1.4 + .3 for p in co]))
-    parts.append(smooth(paint(solid('turf', np.column_stack((co, z)), faces), lambda co, normal: tints), 60))
-    return parts, rows[0], n
+def reach(x, y):
+    """How far a spot is from the jetty's middle line, and how far along that line it stands, from 0 to 1."""
+    start, end = AXIS
+    run = end - start
+    p = Vector((x, y))
+    t = max(0, min(1, (p - start).dot(run) / run.dot(run)))
+    return (p - (start + run * t)).length, t
+
+
+def walk(t):
+    """Half the width of the concrete walk: broad where the lighthouse stands, narrower along the rest."""
+    return 1.45 + .9 * (1 - min(1, t * 7)) ** 2
+
+
+def mound(x, y):
+    """Height of the rubble core, and whether the spot lies under the walk."""
+    d, t = reach(x, y)
+    w = walk(t)
+    slope = max(0, d - w)
+    return LEDGE - slope * .72 + .1 * min(1, slope / .5) * fractal(x * .8, y * .8, 7), d <= w
+
+
+def core():
+    """The rubble the jetty is made of, under its concrete walk."""
+    xs, ys = np.arange(-8, 44.01, .5), np.arange(-7, 5.01, .5)
+    verts, tints = [], []
+    for x in xs:
+        for y in ys:
+            z, top = mound(x, y)
+            verts.append((x, y, z))
+            rough = fractal(x * 1.9, y * 1.9, 3)
+            tint = CONCRETE * (1 + .04 * rough) if top else mix(rgb('#8b8a83')[None], rgb('#aeaba1')[None], np.array([rough + .5]))[0]
+            tints.append(weather(tint[None], np.array([z]), np.array([rough]))[0])
+    ny = len(ys)
+    faces = [(i * ny + j, (i + 1) * ny + j, (i + 1) * ny + j + 1, i * ny + j + 1) for i in range(len(xs) - 1) for j in range(ny - 1)]
+    tints = np.array(tints)
+    return smooth(paint(solid('core', verts, faces), lambda co, normal: tints), 60)
 
 
 def stone(rng, size, at):
-    """A sea-worn boulder: a ball flattened by a few breaks, then roughened."""
+    """A quarry boulder: a ball flattened by a few breaks, then roughened."""
     bm = bmesh.new()
-    big = max(size)
-    bmesh.ops.create_icosphere(bm, subdivisions=3 if big > .6 else 2 if big > .17 else 1, radius=1)
+    bmesh.ops.create_icosphere(bm, subdivisions=2 if max(size) > .3 else 1, radius=1)
     worn = rng.uniform(.8, 1)  # how sharp its breaks still are
     cuts = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized(), rng.uniform(.42, .86)) for _ in range(rng.randint(5, 11))]
     seed = rng.uniform(0, 99)
@@ -152,7 +133,7 @@ def stone(rng, size, at):
                 p -= normal * over * worn
         p *= 1 + .12 * fractal(*(p * 1.6 + Vector((seed, 0, 0)))) + .04 * fractal(*(p * 6 + Vector((0, seed, 0))))
         v.co = Vector(at) + spin @ Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
-    base = mix(rgb('#cdb795')[None], rgb(rng.choice(('#a4978a', '#b79d7f', '#dcc6a1', '#958c80', '#c0a58a'))), np.array([rng.random()]))[0]
+    base = rgb(rng.choice(('#a09d96', '#aba79c', '#94938c', '#a7a8a2', '#9b978d')))
 
     def tint(co, normal):
         rough = np.array([fractal(*(p * 3.3), seed) for p in co])
@@ -161,292 +142,175 @@ def stone(rng, size, at):
     return paint(smooth(mesh_object('boulder', bm), 26), tint)
 
 
-def arch(x, y):
-    """A sea arch, like the one at Natural Bridges."""
-    along, around = 30, 14
-    rows, colours = [], []
-    for j in range(along + 1):
-        t = j / along
-        a = math.pi * (1.06 - 1.12 * t)
-        middle = Vector((x + .98 * math.cos(a) + .1 * math.sin(a * 2), y + .16 * math.cos(a), .92 * max(-.4, math.sin(a)) ** .8 if math.sin(a) > 0 else math.sin(a) * 1.2))
-        away = Vector((math.cos(a), 0, math.sin(a)))
-        thick = .30 + .30 * abs(math.cos(a)) ** 2 + .1 * fractal(t * 3, 4)
-        ring, tint = [], []
-        for i in range(around):
-            b = 2 * math.pi * i / around
-            p = middle + away * math.cos(b) * thick * (.82 if math.sin(a) > .6 else 1) + Vector((0, math.sin(b) * (.42 + .12 * abs(math.cos(a))), 0))
-            hard, colour = strata(p.x, p.y, p.z, 50)
-            rough = fractal(*(p * 2.4), 7)
-            p += (p - middle).normalized() * (.05 * hard + .11 * rough)
-            p.z = min(p.z, 1.3 + .05 * rough + .05 * (p.x - x))
-            ring.append(p[:])
-            top = max(0, min(1, (p.z - 1.14) / .1))
-            tint.append(weather((colour * (1 + .1 * rough))[None], np.array([p.z]), np.array([rough]))[0] * (1 - top) + rgb('#efe5d0') * top)
-        rows.append(np.array(ring))
-        colours.append(np.array(tint))
-    return smooth(grid('arch', rows, colours), 40)
-
-
-def stack(rng, x, y, wide, tall):
-    """What the sea leaves when an arch falls: a pillar notched at the waterline and worn along its bands."""
-    seed, high = rng.uniform(0, 99), rng.uniform(0, 6.28)
-    rows, colours = [], []
-    for t, shrink in [(t, 1) for t in np.linspace(-.3, 1, 18)] + [(1.03, .86), (1.05, .5), (1.06, .01)]:
-        ring, tint = [], []
-        for a in np.arange(24) * math.pi / 12:
-            side = math.cos(a), math.sin(a)
-            z = tall * t * (1 + .2 * max(t, 0) * math.cos(a - high) * min(1, shrink * 1.2))
-            hard, colour = strata(x + side[0] * wide, y + side[1] * wide, z, 50)
-            rough = fractal(side[0] * 1.4, side[1] * 1.4, seed + z)
-            r = 1.12 - .38 * max(t, 0) ** 1.6 - .2 * math.exp(-((z - .13) / .09) ** 2) + .3 * fractal(*side, seed) + .2 * rough
-            r = (r * wide + .045 * hard) * shrink
-            ring.append((x + side[0] * r * 1.25, y + side[1] * r, z))
-            stained = weather((colour * (1 + .12 * rough))[None], np.array([z]), np.array([rough]))[0]
-            tint.append(stained if t < 1 else mix(stained, rgb('#efe5d0'), .45))
-        rows.append(np.array(ring))
-        colours.append(np.array(tint))
-    return smooth(grid('stack', rows[::-1], colours[::-1]), 40)
-
-
-def tuft(rng, at, blades, tall):
-    verts, faces = [], []
-    for _ in range(blades):
-        turn, lean = rng.uniform(0, 6.28), rng.uniform(.1, .5)
-        h = tall * rng.uniform(.6, 1.15)
-        side = Vector((math.cos(turn), math.sin(turn), 0)) * .016
-        tip = Vector((rng.uniform(-.3, 1) * lean * h, rng.uniform(-.5, .5) * lean * h, h))
-        foot = Vector(at) + Vector((rng.uniform(-.06, .06), rng.uniform(-.06, .06), -.03))
-        n = len(verts)
-        verts += [foot - side, foot + side, foot + tip * .55 + side * .7, foot + tip * .55 - side * .7, foot + tip]
-        faces += [(n, n + 1, n + 2, n + 3), (n + 3, n + 2, n + 4)]
-    foot = at[2]
-    light = rgb(rng.choice(('#c9cf97', '#b5c48c', '#dcd6a8', '#9fb57f')))
-    o = paint(solid('tuft', verts, faces), lambda co, normal: mix(np.tile(SHADE, (len(co), 1)), light, (co[:, 2] - foot) / tall))
-    return sway(o, lambda p: .7 * (p.z - foot) / tall)
-
-
-def cypress(rng, at, tall):
-    """A Monterey cypress, combed by the wind off the bay."""
-    parts, spine = [], []
-    for i in range(7):
-        t = i / 6
-        spine.append(Vector(at) + Vector((.55 * t ** 1.8 * tall * .5, .06 * math.sin(t * 5), t * .74 * tall)))
-    for i, (a, b) in enumerate(zip(spine, spine[1:])):
-        parts.append(rod('trunk', a - (b - a) * .1, b, .085 * tall / 2.4 * (1 - i * .13), '#a08a74', 7, .085 * tall / 2.4 * (1 - (i + 1) * .13)))
-    pads = [(.42, -.5), (.5, .55), (.6, -.25), (.68, .85), (.78, .15), (.86, .75), (.97, .4)]
-    for t, out in pads:
-        middle = spine[min(6, round(t * 6))] + Vector((out * .33 * tall, rng.uniform(-.12, .12) * tall, (t - .72) * .2 * tall))
-        reach = rng.uniform(.2, .27) * tall
-        for _ in range(9):
-            a, r = rng.uniform(0, 6.28), rng.uniform(0, 1) ** .6 * reach
-            spot = middle + Vector((r * math.cos(a) * 1.25, r * math.sin(a) * .8, rng.uniform(-.02, .035) * tall - .12 * r))
-            size = tall * rng.uniform(.055, .1) * (1.2 - .5 * r / reach)
-            bm = bmesh.new()
-            bmesh.ops.create_icosphere(bm, subdivisions=2 if size > .2 else 1, radius=1)
-            seed = rng.uniform(0, 99)
-            for v in bm.verts:
-                p = v.co * (1 + .3 * fractal(*(v.co * 2.6 + Vector((seed, 0, 0)))))
-                v.co = spot + Vector((p.x * size * 1.35, p.y * size * 1.1, p.z * size * (.85 if p.z > 0 else .5)))
-            light = rng.random()
-
-            def tint(co, normal, seed=seed, light=light):
-                rough = np.array([fractal(*(p * 6), seed) for p in co])
-                return mix(mix(np.tile(rgb('#86a48a'), (len(co), 1)), rgb('#a9c196'), normal[:, 2] * .8 + .2 + light * .3 + rough * .5), rgb('#d5dcae'), normal[:, 2] * 1.5 - 1.1 + light * .5 + rough * .5)
-
-            parts.append(paint(smooth(mesh_object('leaves', bm), 80), tint))
-    o = join('cypress', parts)
-    return sway(o, lambda p: max(0, (p.z - at[2]) / tall - .25) * .32)
-
-
-def ground(x, y):
-    """How high the point stands above the bay."""
-    z = LEDGE - .05 + .055 * max(0, x - 2) + .1 * fractal(x * .35, y * .35, 5)
-    near = math.hypot(x, y)
-    z += (LEDGE - z) * max(0, min(1, 2.6 - near))  # level under the lighthouse
-    return z - .5 * max(0, min(1, (-1.7 - x) / 2.2)) ** 1.4 - .9 * max(0, min(1, (x - 18.5) / 3.5)) ** 1.6
-
-
-def rockfalls(rng, feet, falls, stones):
-    """A few big stones with rubble banked against them, and bare cliff in between."""
-    falls = [(rng.choice(feet), rng.uniform(.5, 1.1)) for _ in range(falls)]
-    laid, parts = [], []
-    for size in sorted([.09 + .72 * rng.random() ** 3.6 for _ in range(stones)], reverse=True):
-        for _ in range(14):
-            (p, normal), spread = rng.choice(falls)
-            if size < .3 and rng.random() < .22:
-                p, normal = rng.choice(feet)  # a stray
-            along = Vector((-normal[1], normal[0]))
-            x = p[0] + along.x * rng.gauss(0, spread) + normal[0] * (rng.uniform(-.35, 1.0) - size * .2)
-            y = p[1] + along.y * rng.gauss(0, spread) + normal[1] * (rng.uniform(-.35, 1.0) - size * .2)
-            under = [(math.hypot(x - a, y - b) / c, z, tall) for a, b, c, z, tall in laid if math.hypot(x - a, y - b) < c * .8]
-            if any(math.hypot(x - a, y - b) < (size + c) * .62 for a, b, c, *_ in laid) and not (under and size < .3 and rng.random() < .3):
-                continue
-            tall = size * rng.uniform(.5, .95)
-            z = max(z + tall * .62 * math.sqrt(1 - d * d) for d, z, tall in under) + tall * .2 if under else size * rng.uniform(-.25, .25)
-            laid.append((x, y, size, z, tall))
-            parts.append(stone(rng, (size * rng.uniform(.8, 1.5), size * rng.uniform(.75, 1.15), tall), (x, y, z)))
-            break
-    return parts
-
-
-def point():
-    rng = random.Random(11)
-    outline = [(-3.9, .2), (-3.3, -1.1), (-1.9, -1.75), (-.2, -2.15), (1.5, -1.95), (3.1, -2.5), (5, -3.4), (7.2, -3.05), (9.6, -3.9), (13, -4.7), (17, -4.5), (20, -4.8), (22, -2), (22, 3), (18, 5), (13, 4.2), (8, 3.5), (3, 2.7), (-.5, 2.2), (-2.8, 1.5)]
-    parts, edge, n = bluff(outline, ground, 4)
-    front = [i for i in range(len(edge)) if n[i][1] < .25 and edge[i][0] < 19]
-    for i in front:
-        for _ in range(2):
-            if rng.random() < .55:
-                back = rng.uniform(-.3, .34)
-                x, y = edge[i][:2] + n[i] * back
-                parts.append(tuft(rng, (x, y, edge[i][2] + .04), rng.randint(3, 5), rng.uniform(.12, .3)))
-    # Low shrubs
-    for i in rng.sample(front, 13):
-        x, y = edge[i][:2] - n[i] * rng.uniform(0, .9)
-        if math.hypot(x, y) > 1.9:
-            parts.append(shrub(rng, (x, y, ground(x, y)), rng.uniform(.2, .42)))
-    parts += rockfalls(rng, [(edge[i][:2] + n[i] * .85, n[i]) for i in front], 9, 230)
-    end = [i for i in range(len(edge)) if n[i][1] < .4 and edge[i][0] >= 19]  # only very wide windows show it
-    parts += rockfalls(random.Random(3), [(edge[i][:2] + n[i] * .7, n[i]) for i in end], 3, 46)
-    parts.append(arch(-6.3, -.2))
-    parts += [stack(rng, -8.75, .3, .44, 1.02), stack(rng, -9.95, .9, .3, .46)]
-    for x, y in ((-7.3, -.9), (-5.2, -1.1), (-7.5, -.2), (-8.9, -.5), (-5.0, .3), (-4.5, -.5)):
-        for _ in range(3):
-            size = rng.uniform(.08, .27)
-            parts.append(stone(rng, (size * rng.uniform(.9, 1.4), size, size * rng.uniform(.5, .8)), (x + rng.gauss(0, .3), y + rng.gauss(0, .25), size * rng.uniform(-.3, .1))))
-    # Fence along the edge, on the lighthouse's side of the turf
-    posts = [edge[i] - np.array((*n[i], 0)) * .28 for i in front if edge[i][0] > -2.9][::4]
-    tops = []
-    for x, y, _ in posts:
-        z = ground(x, y)
-        tilt = rng.uniform(-.03, .03)
-        parts.append(box('post', (.07, .07, .52), place(x, y, z + .2) @ Matrix.Rotation(tilt, 4, 'Y'), '#f4ecdc', .012))
-        tops.append(Vector((x, y, z)))
-    for a, b in zip(tops, tops[1:]):
-        for z in (.18, .36):
-            parts.append(rod('rail', a + Vector((0, -.03, z)), b + Vector((0, -.03, z)), .022, '#f4ecdc', 5))
-    for x, y, tall in ((8.2, .7, 2.5), (10.4, 1.7, 3.1), (12.3, -.4, 2.7), (14.6, .9, 3.2)):
-        parts.append(cypress(rng, (x, y, ground(x, y) - .05), tall))
-    parts += cottage(4.5, .35)
-    return parts
-
-
-def shrub(rng, at, size):
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+def jack(bm, rng, at, size, sides=7):
+    """A concrete jack, the kind piled round a jetty: four stubby legs from one middle, each cut flat at its end."""
+    if rng.random() < .22:
+        axis = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized()
+        spin = Matrix.Rotation(rng.uniform(0, 6.28), 3, axis) @ UP
+    else:
+        lean = rng.uniform(0, 6.28)
+        spin = Matrix.Rotation(rng.uniform(0, 6.28), 3, 'Z') @ Matrix.Rotation(abs(rng.gauss(0, .38)), 3, Vector((math.cos(lean), math.sin(lean), 0))) @ UP
+    made = []
+    for leg in LEGS:
+        d = spin @ leg
+        side = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized()
+        other = d.cross(side)
+        length = size * rng.uniform(.93, 1.07)
+        end = .345 * length * rng.uniform(.94, 1.06)
+        phase = rng.uniform(0, 6.28)
+        rings = []
+        for s, r in ((.04, .82 * end), (.9, end), (1, .9 * end)):
+            ring = [bm.verts.new(at + d * (s * length) + (side * math.cos(phase + 2 * math.pi * i / sides) + other * math.sin(phase + 2 * math.pi * i / sides)) * r) for i in range(sides)]
+            made += ring
+            rings.append(ring)
+        tip = bm.verts.new(at + d * length)
+        made.append(tip)
+        for a, b in zip(rings, rings[1:]):
+            for i in range(sides):
+                bm.faces.new((a[i], a[(i + 1) % sides], b[(i + 1) % sides], b[i]))
+        for i in range(sides):
+            bm.faces.new((rings[2][i], rings[2][(i + 1) % sides], tip))
     seed = rng.uniform(0, 99)
-    for v in bm.verts:
-        p = v.co * (1 + .3 * fractal(*(v.co * 2.2 + Vector((seed, 0, 0)))) + .12 * fractal(*(v.co * 7 + Vector((seed, 0, 0)))))
-        v.co = Vector(at) + Vector((p.x * size * 1.4, p.y * size, max(-.05, p.z * size * .8)))
-    bright = rgb(rng.choice(('#a9c08d', '#b9c795', '#97b08a')))
-    flower = rgb(rng.choice(('#f0cf8c', '#e9a9a8', '#a9c08d')))
+    for v in made:
+        v.co = at + (v.co - at) * (1 + .05 * fractal(*(v.co * 2.1 + Vector((seed, 0, 0)))))
+    return len(made)
+
+
+def piles(rng):
+    """Where the jacks lie: three courses up the face of the jetty, and a heap round its end."""
+    start, end = AXIS
+    run = end - start
+    length = run.length
+    along = run / length
+    front = Vector((along.y, -along.x))
+    spots = []
+    # How far out from the walk, how high the middle sits, leg length, tone, gap between jacks, and how far along it runs
+    for off, lift, size, tone, gap, until in ((1.95, .42, .74, .84, 1.3, 40), (1.15, .5, .66, .94, 1.0, 26), (.35, .5, .58, 1.04, .95, 13)):
+        s = until
+        while s > 0:
+            w = walk(s / length)
+            p = start + along * s + front * (w + off)
+            spots.append((p + Vector((rng.gauss(0, .16), rng.gauss(0, .16))), lift, size, tone, False))
+            s -= gap * rng.uniform(.85, 1.15)
+        rho = walk(0) + off
+        turn = math.atan2(front.y, front.x)
+        while turn > math.atan2(front.y, front.x) - math.pi:
+            spots.append((start + Vector((math.cos(turn), math.sin(turn))) * rho + Vector((rng.gauss(0, .16), rng.gauss(0, .16))), lift, size, tone, off < 1 and -2.35 < turn < -1.65))
+            turn -= gap * rng.uniform(.85, 1.15) / rho
+    for _ in range(7):  # a heap on the walk beside the tower, where the sea comes over
+        a = rng.uniform(-3.3, -.6)
+        spots.append((start + Vector((math.cos(a), math.sin(a))) * rng.uniform(1.55, 2.2), .62, .55, 1.08, False))
+    return spots
+
+
+def jacks(rng):
+    bm = bmesh.new()
+    tones = []
+    for p, lift, size, tone, door in piles(rng):
+        if door:
+            continue  # the door stays clear
+        z = mound(p.x, p.y)[0] + lift
+        tones += [tone * rng.uniform(.95, 1.05)] * jack(bm, rng, Vector((p.x, p.y, z)), size)
+    tones = np.array(tones)
+    seed = 4
 
     def tint(co, normal):
-        rough = np.array([fractal(*(p * 7), seed) for p in co])
-        out = mix(np.tile(rgb('#7f9a74'), (len(co), 1)), bright, normal[:, 2] * .6 + .4 + rough * .6)
-        return mix(out, flower, (rough > .32) * (normal[:, 2] > .1) * .9)
+        rough = np.array([fractal(*(p * 2.6), seed) for p in co])
+        base = CONCRETE * (tones * (1 + .12 * rough) * (1 - .1 * np.clip(-normal[:, 2], 0, 1)))[:, None]
+        return weather(base, co[:, 2], rough)
 
-    return sway(paint(smooth(mesh_object('shrub', bm), 70), tint), lambda p: max(0, p.z - at[2]) * .3)
+    return paint(smooth(mesh_object('jacks', bm), 38), tint)
 
 
-def cottage(x, y):
-    """The keeper's house."""
-    z = ground(x, y) - .06
-    at = place(x, y, z, -16)
-    w, d, h, peak = 1.9, 1.25, .82, .62
-    parts = [box('base', (w + .1, d + .1, .16), at @ Matrix.Translation((0, 0, .04)), '#cdbba3', .02),
-             box('walls', (w, d, h), at @ Matrix.Translation((0, 0, h / 2 + .08)), '#f8ecd6', .015, cuts=5)]
-    # Gable ends, then two slabs of roof
-    for end in (-1, 1):
-        a = [at @ Vector((end * (w / 2 - .01), side * d / 2, h + .06)) for side in (-1, 1)] + [at @ Vector((end * (w / 2 - .01), 0, h + peak))]
-        parts.append(airy(paint(solid('gable', a, [(0, 1, 2) if end > 0 else (1, 0, 2)]), '#f8ecd6')))
-    slope = math.atan2(peak, d / 2)
-    length = math.hypot(peak, d / 2) + .22
-    for side in (-1, 1):
-        lay = Matrix.Translation((0, side * (d / 4 + .045), h + .08 + peak / 2 - .02)) @ Matrix.Rotation(-side * slope, 4, 'X')
-        parts.append(box('roof', (w + .28, length, .07), at @ lay, '#d08c74', .015, cuts=3))
-        for k in range(5):  # courses of shingles
-            parts.append(box('course', (w + .29, .022, .03), at @ lay @ Matrix.Translation((0, side * (-length / 2 + length * (k + .5) / 5), .04)), '#bd7862', .006))
-    parts.append(box('chimney', (.24, .24, .6), at @ Matrix.Translation((.5, .1, h + peak + .06)), '#c99b84', .015))
-    parts.append(box('cap', (.31, .31, .07), at @ Matrix.Translation((.5, .1, h + peak + .37)), '#f4ecdc', .012))
-    front = at @ Matrix.Translation((0, -d / 2, .08))
-    parts.append(box('door', (.3, .05, .6), front @ Matrix.Translation((-.1, 0, .3)), '#7fa5a3', .012, GLOSS))
-    parts.append(box('lintel', (.42, .09, .05), front @ Matrix.Translation((-.1, -.01, .63)), '#f4ecdc', .01))
-    for x in (-.62, .5):
-        parts.append(box('frame', (.38, .06, .4), front @ Matrix.Translation((x, 0, .46)), '#f4ecdc', .012))
-        parts += [box('pane', (.14, .02, .15), front @ Matrix.Translation((x + a, -.028, .46 + b)), '#8fb0b8', 0, WINDOW) for a in (-.08, .08) for b in (-.085, .085)]
-    side = at @ Matrix.Translation((-w / 2, 0, .08)) @ Matrix.Rotation(math.radians(-90), 4, 'Z')
-    parts.append(box('frame', (.34, .06, .4), side @ Matrix.Translation((0, 0, .46)), '#f4ecdc', .012))
-    parts += [box('pane', (.12, .02, .15), side @ Matrix.Translation((a, -.028, .46 + b)), '#8fb0b8', 0, WINDOW) for a in (-.07, .07) for b in (-.085, .085)]
+def jetty():
+    rng = random.Random(11)
+    parts = [core(), jacks(rng)]
+    for _ in range(26):  # quarry stone at the foot, between the jacks and the water
+        x = rng.uniform(0, 22)
+        w = walk(min(1, max(0, x / AXIS[1].x)))
+        y = AXIS[1].y * x / AXIS[1].x - (w + rng.uniform(2.3, 3.4))
+        size = rng.uniform(.28, .6)
+        parts.append(stone(rng, (size * rng.uniform(1, 1.5), size, size * rng.uniform(.5, .8)), (x, y, size * rng.uniform(-.2, .1))))
+    for a in np.linspace(-2.6, -1.5, 5):  # and round the end
+        size = rng.uniform(.3, .55)
+        rho = walk(0) + rng.uniform(2.1, 2.9)
+        parts.append(stone(rng, (size * 1.3, size, size * .65), (rho * math.cos(a), rho * math.sin(a), size * rng.uniform(-.2, .1))))
     return parts
 
 
 # Lighthouse --------------------------------------------------------------------
 
-CREAM, CORAL, SLATE = '#fbf3e4', '#e39a82', '#5d7279'
+WHITE_TOWER, SLATE, BRONZE = '#fcf8ef', '#76868d', '#7a675d'
+R0, TOP = .98, .70  # radius at the foot, and how much of it is left at the top
+BASE, BODY = .17, 4.3
+BAND = BASE + BODY  # the teal band runs from here to GALLERY
+GALLERY = BAND + .27
+DOOR = -112  # the door faces the viewer, a little to the left
 
 
 def radius(z):
-    t = max(0, min(1, (z - .5) / 3.3))
-    return 1.0 - .37 * t ** .85
+    t = max(0, min(1, (z - BASE) / BODY))
+    return R0 * (1 - (1 - TOP) * t)
 
 
 def lighthouse():
-    # Its footing goes into the ground, so nothing can float.
+    """Walton Lighthouse: a white concrete cone, a pale teal band under the gallery, a small lantern with a green lens, and a bronze cap."""
     parts = [
-        lathe('footing', [(0, -.7), (1.62, -.7), (1.62, .02), (1.58, .07), (1.34, .09), (1.34, .26), (1.3, .31), (1.16, .33), (1.16, .4), (1.1, .45), (0, .45)], '#d9c7ab', 56, angle=40),
-        lathe('gallery', [(0, 3.8), (.63, 3.8), (.65, 3.9), (.72, 4.0), (.83, 4.08), (.96, 4.12), (1.0, 4.14), (1.0, 4.22), (.98, 4.24), (0, 4.24)], CREAM, 64),
-        lathe('sill', [(0, 4.24), (.53, 4.24), (.53, 4.5), (.5, 4.53), (0, 4.53)], CREAM, 40),
-        lathe('glass', [(.45, 4.53), (.45, 5.2)], '#cfe3e2', 40, WINDOW),
+        lathe('plinth', [(0, 0), (1.08, 0), (1.08, .09), (1.03, .15), (R0, BASE), (0, BASE)], '#6f7d84', 40),
+        lathe('body', [(radius(z), z) for z in np.linspace(BASE, BAND, 6)], WHITE_TOWER, 40, angle=30),
+        lathe('band', [(radius(BAND) * 1.03, BAND), (.735, BAND + .01), (.745, GALLERY - .03), (.8, GALLERY - .02), (.8, GALLERY + .03), (0, GALLERY + .03)], TEAL, 40, angle=50),
+        lathe('lantern', [(0, GALLERY + .03), (.42, GALLERY + .03), (.42, GALLERY + .12), (.38, GALLERY + .15), (0, GALLERY + .15)], '#f3ede0', 32),
+        lathe('lens', [(.34, GALLERY + .15), (.34, GALLERY + .66)], '#bfe3d6', 32, LENS),
+        lathe('crown', [(0, GALLERY + .66), (.4, GALLERY + .66), (.4, GALLERY + .74), (0, GALLERY + .74)], '#f3ede0', 32),
     ]
-    for low, high, colour in ((.44, 1.45, CREAM), (1.45, 2.35, CORAL), (2.35, 3.8, CREAM)):
-        parts.append(lathe('tower', [(radius(z), z) for z in np.linspace(low, high, 9)], colour, 64, angle=30))
-    for i in range(12):  # brackets under the gallery
-        t = 2 * math.pi * (i + .5) / 12
-        parts.append(box('bracket', (.26, .05, .16), Matrix.Rotation(t, 4, 'Z') @ Matrix.Translation((.76, 0, 3.97)) @ Matrix.Rotation(-.5, 4, 'Y'), '#ecdcc2', .012))
-    for i in range(18):
-        t = 2 * math.pi * i / 18
-        x, y = .94 * math.cos(t), .94 * math.sin(t)
-        parts.append(rod('post', (x, y, 4.22), (x, y, 4.62), .015, SLATE, 6))
-    for z, r in ((4.42, .014), (4.62, .022)):
-        bpy.ops.mesh.primitive_torus_add(major_radius=.94, minor_radius=r, major_segments=64, minor_segments=6, location=(0, 0, z))
+    top = GALLERY + .74
+    cap = [(0, top), (.5, top), (.56, top + .03), (.55, top + .07), (.45, top + .15), (.33, top + .27), (.2, top + .4), (.1, top + .5), (.07, top + .54), (.1, top + .58), (.1, top + .64), (.07, top + .69), (0, top + .7)]
+    parts.append(lathe('cap', cap, BRONZE, 32, GLOSS))
+    parts.append(rod('lightning', (0, 0, top + .66), (0, 0, top + 1.1), .008, '#6b5a50', 4))
+    rails = [((.745 * math.cos(t), .745 * math.sin(t), GALLERY + .03), (.745 * math.cos(t), .745 * math.sin(t), GALLERY + .52), .011) for t in (2 * math.pi * i / 30 for i in range(30))]
+    parts.append(bundle('balusters', rails, SLATE, 4))
+    for z, r in ((GALLERY + .52, .02), (GALLERY + .28, .012), (GALLERY + .07, .014)):
+        bpy.ops.mesh.primitive_torus_add(major_radius=.745, minor_radius=r, major_segments=48, minor_segments=5, location=(0, 0, z))
         parts.append(paint(smooth(bpy.context.object, 60), SLATE))
-    for i in range(10):
-        t = 2 * math.pi * i / 10
-        x, y = .465 * math.cos(t), .465 * math.sin(t)
-        parts.append(rod('mullion', (x, y, 4.52), (x, y, 5.21), .017, SLATE, 6))
-    roof = [(0, 5.19), (.62, 5.19), (.66, 5.22), (.62, 5.27)]
-    roof += [(.61 * math.cos(t) ** .92, 5.27 + .5 * math.sin(t) ** 1.1) for t in (math.pi / 2 * i / 12 for i in range(1, 12))]
-    roof += [(.08, 5.8), (.08, 5.86), (.13, 5.92), (.14, 5.98), (.1, 6.05), (.03, 6.09), (.02, 6.15), (.012, 6.6), (0, 6.61)]
-    parts.append(lathe('roof', roof, '#cd8068', 56, GLOSS))
-    parts.append(rod('arm', (-.2, 0, 6.36), (.24, 0, 6.36), .013, SLATE, 5))  # weather vane
-    parts.append(paint(solid('fin', [(-.2, 0, 6.36), (-.34, 0, 6.45), (-.34, 0, 6.27), (.24, 0, 6.31), (.24, 0, 6.41), (.34, 0, 6.36)], [(0, 1, 2), (2, 1, 0), (3, 5, 4), (4, 5, 3)]), SLATE))
+    mullions = [((.35 * math.cos(t), .35 * math.sin(t), GALLERY + .15), (.35 * math.cos(t), .35 * math.sin(t), GALLERY + .67), .013) for t in (2 * math.pi * i / 8 for i in range(8))]
+    parts.append(bundle('mullions', mullions, '#5f6f76', 4))
 
     openings = []
-    for angle, z, w, h in ((-60, 1.95, .2, .32), (-128, 2.75, .2, .32), (-80, 3.32, .17, .27), (-24, 1.2, .2, .32)):
+    for angle, z in ((-62, 1.95), (-118, 2.95), (-80, 3.95)):
         lean = math.atan2(radius(z - .2) - radius(z + .2), .4)
         wall = Matrix.Rotation(math.radians(angle), 4, 'Z') @ Matrix.Translation((radius(z), 0, z)) @ Matrix.Rotation(-lean, 4, 'Y')
-        openings.append(box('frame', (.1, w + .11, h + .11), wall, '#ecdcc2', .014))
-        openings.append(box('shelf', (.15, w + .16, .04), wall @ Matrix.Translation((.02, 0, -h / 2 - .06)), '#ecdcc2', .01))
-        openings += [box('pane', (.05, w / 2 - .015, h / 2 - .015), wall @ Matrix.Translation((.036, a * w / 4, b * h / 4)), '#8fb0b8', 0, WINDOW) for a in (-1, 1) for b in (-1, 1)]
-    # Door, its little roof and two steps
-    turn = Matrix.Rotation(math.radians(-104), 4, 'Z')
-    wall = turn @ Matrix.Translation((radius(.8), 0, .45))
-    openings.append(box('frame', (.14, .56, .94), wall @ Matrix.Translation((.0, 0, .42)), '#ecdcc2', .016))
-    openings.append(box('door', (.08, .42, .82), wall @ Matrix.Translation((.045, 0, .38)), '#7fa5a3', .012, GLOSS))
-    openings.append(box('pane', (.05, .16, .18), wall @ Matrix.Translation((.066, 0, .58)), '#8fb0b8', 0, WINDOW))
-    for side in (-1, 1):
-        openings.append(box('porch', (.42, .4, .05), wall @ Matrix.Translation((.16, side * .17, .97)) @ Matrix.Rotation(side * -.5, 4, 'X'), '#cd8068', .012))
-    for i, (out, z) in enumerate(((1.5, .3), (1.68, .16))):
-        parts.append(box('step', (.5, .9 - .1 * i, .16), turn @ Matrix.Translation((out, 0, z - .06)), '#e4d5bc', .02))
+        openings.append(box('frame', (.1, .19, .46), wall, '#fdf9f0', .012))
+        openings.append(box('pane', (.05, .1, .34), wall @ Matrix.Translation((.03, 0, 0)), '#5d6f78', 0, GLOSS))
+        openings.append(box('shelf', (.14, .25, .035), wall @ Matrix.Translation((.02, 0, -.25)), '#f3ede0', .008))
+    # A narrow arched door with a small hood, and a teal panel to its right
+    z0 = BASE + .03
+    lean = math.atan2(radius(z0) - radius(z0 + 1.2), 1.2)
+    wall = Matrix.Rotation(math.radians(DOOR), 4, 'Z') @ Matrix.Translation((radius(z0 + .5), 0, z0)) @ Matrix.Rotation(-lean, 4, 'Y')
+    openings.append(box('frame', (.14, .62, 1.06), wall @ Matrix.Translation((0, 0, .53)), '#fdf9f0', .014))
+    openings.append(box('door', (.09, .46, .62), wall @ Matrix.Translation((.05, 0, .36)), '#a9c0c9', .01, GLOSS))
+    arch = bmesh.new()
+    bmesh.ops.create_cone(arch, cap_ends=True, segments=16, radius1=.23, radius2=.23, depth=.09, matrix=wall @ Matrix.Translation((.05, 0, .67)) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    openings.append(paint(smooth(mesh_object('arch', arch), 50), '#a9c0c9', GLOSS))
+    openings.append(box('hood', (.34, .7, .04), wall @ Matrix.Translation((.17, 0, 1.12)) @ Matrix.Rotation(.3, 4, 'Y'), '#8a9aa1', .01))
+    openings.append(box('panel', (.07, .24, .92), wall @ Matrix.Translation((.04, .55, .5)), TEAL, .012))
+    openings.append(box('step', (.46, .9, .12), wall @ Matrix.Translation((.3, 0, .02)), '#e0d8c8', .015))
     return parts, openings
 
 
 # The Boardwalk -------------------------------------------------------------------
 
+MIDDLE = 19.8  # the Boardwalk is laid out from its west end, then centred
+DECK = .6
+DIPPER, LENGTH = 21.3, 9.6  # where the Giant Dipper starts, and how long it is
+NEAR = .4  # the near rail's distance behind the seawall
+CREAM, BUTTER, MAROON = '#f6ebd2', '#f1daa3', '#a95f58'
+HUB = (37.2, 1.0, 2.15)  # the Ferris wheel's middle, on the Boardwalk's axes
+WHEEL = 1.4
+
+
 def track(x):
-    """Height of the coaster's rails."""
-    knots = [(0, .9), (1.4, 1.0), (5.2, 4.3), (6.1, 4.25), (8.0, 1.15), (9.7, 3.1), (11.4, 1.25), (12.8, 2.35), (14.2, 1.1), (15.3, 1.65), (16.6, .9)]
+    """Height of the Giant Dipper's rails: the lift hill, the first drop and the lower hill after it."""
+    knots = [(0, .7), (.9, .78), (2.2, 1.5), (3.6, 2.5), (4.6, 3.15), (5.2, 3.35), (5.8, 3.3), (7.1, 1.0), (8.0, 2.1), (8.9, 1.0), (9.6, .7)]
     for (a, p), (b, q) in zip(knots, knots[1:]):
         if x <= b:
             t = (x - a) / (b - a)
@@ -454,108 +318,305 @@ def track(x):
     return knots[-1][1]
 
 
-def boardwalk():
-    """The Giant Dipper and the arcades behind the beach. Seen from far off, so nothing is thinner than a pixel."""
-    parts, lights = [], []
-    # Beach and seawall
-    sand = [(-9, -.12, -2.6), (-6, .1, -2.0), (0, .16, -1.9), (12, .16, -2.0), (22, .14, -2.1), (30, -.12, -2.4)]
-    verts = [(x, y, z) for x, z_, y in sand for y, z in ((y, -.15), (y + .7, z_), (1.4, z_ + .16), (1.4, -.2))]
-    faces = [(4 * i + j, 4 * i + 4 + j, 4 * i + 5 + j, 4 * i + 1 + j) for i in range(len(sand) - 1) for j in range(3)]
-    parts.append(paint(smooth(solid('beach', verts, faces), 60), '#f3e2c0'))
-    parts.append(box('deck', (31, 2.2, .5), place(8.4, .9, .3), '#ecdcbf', .03))
-    # The coaster, near and far sides of its loop
-    white, red = '#fdf4e6', '#dd8871'
-    step = .55
-    for y, lift, flip in ((.2, 0, False), (1.5, .55, True)):
+def sand_and_wall(parts, low, high):
+    profile = [(-2.7, -.2), (-1.9, .1), (-.42, .17)]
+    verts = [(x, y, z) for x in (low, high) for y, z in profile]
+    parts.append(paint(smooth(solid('beach', verts, [(0, 3, 4, 1), (1, 4, 5, 2)]), 60), '#f3e3c3'))
+    parts.append(box('wall', (high - low, .5, DECK - .12), place((low + high) / 2, -.17, (DECK + .12) / 2), '#7f9fa0', .02))
+    parts.append(box('deck', (high - low, 3.8, .1), place((low + high) / 2, 1.5, DECK - .05), '#ece0c6', .02))
+    posts = [((x, -.38, DECK), (x, -.38, DECK + .36), .022) for x in np.arange(low + .2, high, .55)]
+    posts += [((low, -.38, z), (high, -.38, z), .018) for z in (DECK + .36, DECK + .2)]
+    parts.append(bundle('fence', posts, TEAL))
+
+
+def casino(parts, lights):
+    """The Casino and Cocoanut Grove: a long arcade the colour of butter, a maroon roof, and the dome with its flagpole."""
+    depth = 1.7
+    for x, w, h, colour in ((0, 1.9, 1.0, '#f4e6c0'), (1.9, 2.2, 1.65, BUTTER), (4.1, 2.4, 1.2, '#f3dfa8'), (5.5, 1.0, 1.75, '#f3dfa8')):
+        parts.append(box('casino', (w, depth, h), place(x + w / 2, depth / 2, DECK + h / 2), colour, .02, cuts=3, least=.8))
+    for x, w, h in ((0, 1.9, 1.0), (4.1, 1.4, 1.2), (5.5, 1.0, 1.75)):
+        parts.append(gable('roof', x, w, 0, depth, DECK + h, .42 if h > 1.5 else .3, MAROON))
+    cx = 3.0
+    dome = lathe('dome', [(.98, 0), (.98, .26), (1.0, .3), (.9, .36), (.84, .5), (.7, .82), (.5, 1.08), (.28, 1.28), (.12, 1.4), (.14, 1.42), (.14, 1.62), (0, 1.64)], '#9d5a55', 32, angle=40)
+    dome.data.transform(Matrix.Translation((cx, depth / 2, DECK + 1.65)))
+    parts.append(dome)
+    parts.append(bundle('flagpole', [((cx, depth / 2, DECK + 3.28), (cx, depth / 2, DECK + 4.9), .022)], '#e9dfcb'))
+    flag = solid('flag', [(cx, depth / 2, DECK + 4.9), (cx, depth / 2, DECK + 4.6), (cx + .34, depth / 2, DECK + 4.75)], [(0, 1, 2), (2, 1, 0)])
+    parts.append(sway(paint(flag, '#e0867c'), lambda p: max(0, p.x - cx) * 2))
+    arches = [((.2, .05, .38), place(x, -.015, DECK + .26)) for x in np.arange(.5, 6.4, .44) if not 2.4 < x < 3.7]
+    parts.append(blocks('arches', arches, '#7c8c91', WINDOW))
+    windows = [((.16, .05, .26), place(x, -.015, DECK + .78)) for x in np.arange(.5, 6.4, .44) if x < 1.8 or x > 4.2]
+    parts.append(blocks('upper', windows, '#8aa0a5', WINDOW))
+    tall = [((.3, .05, .7), place(x, -.015, DECK + .72)) for x in (2.3, 3.0, 3.7)]
+    parts.append(blocks('dome windows', tall, '#7c8c91', WINDOW))
+    lights += [(cx + .98 * math.cos(t), depth / 2 - .98 * math.sin(t) - .03, DECK + 1.95, .04) for t in np.linspace(.12, math.pi - .12, 9)]
+    lights += [(x, -.08, DECK + 1.04, .04) for x in np.arange(.4, 1.8, .45)] + [(x, -.08, DECK + 1.24, .04) for x in np.arange(4.3, 6.4, .45)]
+
+
+def aframe(parts, x):
+    """The white A-frame ride beside the Casino."""
+    rods = [((x + dx, .55, DECK), (x, .55, 2.35), .055) for dx in (-.62, .62)]
+    rods += [((x + dx, 1.1, DECK), (x, 1.1, 2.35), .055) for dx in (-.62, .62)]
+    rods += [((x, .55, 2.35), (x, 1.1, 2.35), .05), ((x - .36, .55, 1.0), (x + .36, .55, 1.0), .035), ((x - .36, 1.1, 1.0), (x + .36, 1.1, 1.0), .035)]
+    parts.append(bundle('aframe', rods, WHITE_BW))
+    parts.append(box('pod', (.34, .5, .2), place(x, .83, 1.45), '#dd8871', .03))
+
+
+WHITE_BW = '#fdf6ea'
+
+
+def double_shot(parts, lights, x):
+    """The tall drop tower: teal posts, white bracing and a red-and-white cap."""
+    top = 5.5
+    posts = [((x + a, .7 + b, DECK), (x + a, .7 + b, top), .04) for a in (-.2, .2) for b in (-.2, .2)]
+    ties, braces = [], []
+    for k, z in enumerate(np.arange(DECK + .1, top, .42)):
+        ties += [((x - .2, .5, z), (x + .2, .5, z), .022), ((x - .2, .9, z), (x + .2, .9, z), .022), ((x - .2, .5, z), (x - .2, .9, z), .02), ((x + .2, .5, z), (x + .2, .9, z), .02)]
+        sign = 1 if k % 2 else -1
+        braces += [((x - .2 * sign, .5, z), (x + .2 * sign, .5, z + .42), .02), ((x - .2 * sign, .9, z), (x + .2 * sign, .9, z + .42), .02)]
+    parts.append(bundle('tower posts', posts, TEAL))
+    parts.append(bundle('tower braces', ties + braces, WHITE_BW))
+    parts.append(box('cap', (.6, .6, .3), place(x, .7, top + .05), '#e3857a', .03))
+    parts.append(box('cap band', (.62, .62, .08), place(x, .7, top + .1), '#fdf6ea', .01))
+    parts.append(bundle('antenna', [((x, .7, top + .2), (x, .7, top + .75), .014)], '#e9dfcb'))
+    parts.append(box('carriage', (.62, .62, .16), place(x, .7, 3.4), '#e3857a', .03))
+    lights += [(x + a, .38, z, .035) for a in (-.2, .2) for z in np.arange(1.0, top, .62)]
+
+
+def looper(parts, lights, x0):
+    """The teal looping coaster with its yellow track."""
+    yellow, rods, track_rods = '#f2cf79', [], []
+
+    def height(x):
+        return 1.5 + 1.1 * math.sin((x - x0) * 1.5) ** 2 + .5 * math.sin((x - x0) * 3.1)
+
+    xs = np.arange(x0, x0 + 3.61, .3)
+    for a, b in zip(xs, xs[1:]):
+        track_rods.append(((a, .9, height(a)), (b, .9, height(b)), .05))
+        track_rods.append(((a, 1.15, height(a)), (b, 1.15, height(b)), .04))
+    for x in xs[::2]:
+        rods.append(((x, .9, DECK), (x, .9, height(x) - .04), .05))
+        rods.append(((x, 1.15, DECK), (x, 1.15, height(x) - .04), .04))
+        rods.append(((x, .9, DECK + .5), (x + .3, 1.15, height(x) - .1), .03))
+    turn = [((x0 + 1.7 + .72 * math.sin(t), 1.02, 1.78 - .72 * math.cos(t)), (x0 + 1.7 + .72 * math.sin(t + .22), 1.02, 1.78 - .72 * math.cos(t + .22)), .05) for t in np.linspace(0, 2 * math.pi, 29)[:-1]]
+    parts.append(bundle('looper supports', rods + [((x0 + 1.7, .9, DECK), (x0 + 1.7 - .4, 1.02, 1.1), .04), ((x0 + 1.7, 1.15, DECK), (x0 + 1.7 + .4, 1.02, 1.1), .04)], TEAL))
+    parts.append(bundle('looper track', track_rods + turn, yellow, 5))
+    parts.append(box('station', (1.4, 1.1, .8), place(x0 + .7, 2.3, DECK + .4), '#f3f0e6', .02))
+    parts.append(blocks('station stripes', [((1.42, 1.12, .12), place(x0 + .7, 2.3, DECK + .22 + .3 * k)) for k in range(2)], TEAL))
+    lights += [(a, .8, height(a) + .06, .035) for a in xs[::2]]
+
+
+def dome_hall(parts, x, y):
+    """The pale green geodesic dome."""
+    dome = lathe('geodesic', [(1.0, 0), (1.0, .08), (.97, .3), (.84, .6), (.6, .84), (.3, .98), (0, 1.03)], '#cfe9dc', 12, WINDOW, angle=8)
+    dome.data.transform(Matrix.Translation((x, y, DECK)))
+    parts.append(dome)
+    parts.append(box('dome base', (2.2, 2.2, .14), place(x, y, DECK + .07), '#f1ead8', .02))
+
+
+def strip(parts, lights, x0):
+    """The low arcade between the dome and the turret: a zigzag frieze, a pink kiosk, awnings."""
+    rng = random.Random(5)
+    walls = ('#f2c3b6', '#f6e2b5', '#bcdad4')
+    x = x0
+    while x < x0 + 3.0:
+        w = rng.uniform(.9, 1.3)
+        parts.append(box('shop', (w, 1.2, .78), place(x + w / 2, .75, DECK + .39), rng.choice(walls), .02, cuts=2, least=.8))
+        x += w + .06
+    zig = [((.22, 1.22, .22), place(x0 + .14 + .3 * k, .75, DECK + .86) @ Matrix.Rotation(math.radians(45), 4, 'Y')) for k in range(10)]
+    parts.append(blocks('zig orange', zig[::2], '#f0a46a'))
+    parts.append(blocks('zig blue', zig[1::2], '#6eaed0'))
+    parts.append(box('kiosk', (.7, .6, .6), place(x0 + 2.2, -.05, DECK + .3), '#f2b8c0', .02))
+    lights += [(a, .1, DECK + .95, .04) for a in np.arange(x0 + .2, x0 + 3, .34)]
+
+
+def turret_house(parts, x):
+    """The cream building with the conical turret."""
+    parts.append(box('hall', (2.2, 1.3, 1.1), place(x + 1.1, .9, DECK + .55), '#f2e1bb', .02, cuts=3, least=.8))
+    parts.append(gable('hall roof', x + .5, 1.7, .25, 1.3, DECK + 1.1, .4, '#b0675e'))
+    roof = lathe('turret roof', [(.58, 1.12), (.57, 1.18), (.42, 1.34), (.24, 1.7), (.08, 2.0), (.02, 2.12), (0, 2.12)], '#8e6b5a', 14, angle=50)
+    wall = lathe('turret wall', [(.46, 0), (.46, 1.12), (.58, 1.12), (0, 1.12)], '#f0dcb0', 14)
+    for o in (roof, wall):
+        o.data.transform(Matrix.Translation((x + .6, .55, DECK + .02)))
+        parts.append(o)
+    parts.append(blocks('turret windows', [((.14, .05, .3), place(x + .6 + .2 * k, .06, DECK + .7)) for k in (-1, 0, 1)] + [((.2, .05, .34), place(x + 1.5 + .45 * k, .22, DECK + .5)) for k in range(3)], '#7c8c91', WINDOW))
+
+
+def giant_dipper(parts, lights):
+    """The white wooden Giant Dipper, with its flag on the first peak."""
+    white, red = WHITE_BW, '#cf7a6c'
+    step = .5
+    bents, ties, braces, rails = [], [], [], []
+    for y, lift, flip in ((NEAR, 0, False), (NEAR + 1.3, .45, True)):
         def rail(x):
-            return track(16.6 - x if flip else x) + lift
-        xs = np.arange(0, 16.61, step)
+            return track(LENGTH - x if flip else x) + lift + DECK - .2
+
+        xs = np.arange(0, LENGTH + .01, step)
         for a, b in zip(xs, xs[1:]):
             za, zb = rail(a), rail(b)
-            parts.append(rod('bent', (a, y, .4), (a, y, za), .04, white, 4))
-            for z in np.arange(1.1, za - .25, .75):
-                parts.append(rod('tie', (a, y, z), (b, y, min(z, zb)), .028, white, 4))
-            if (round(a / step) % 2) == 0:
-                parts.append(rod('brace', (a, y, .45), (b, y, max(.6, zb - .1)), .028, white, 4))
-            fine = np.linspace(a, b, 4)
+            bents.append(((DIPPER + a, y, DECK), (DIPPER + a, y, za), .045))
+            for z in np.arange(DECK + .7, za - .2, .7):
+                ties.append(((DIPPER + a, y, z), (DIPPER + b, y, min(z, zb)), .028))
+            if round(a / step) % 2 == 0:
+                braces.append(((DIPPER + a, y, DECK + .05), (DIPPER + b, y, max(DECK + .3, zb - .1)), .026))
+            fine = np.linspace(a, b, 3)
             for c, d in zip(fine, fine[1:]):
-                parts.append(rod('track', (c, y - .05, rail(c)), (d, y - .05, rail(d)), .055, red, 5))
-        if not flip:
-            lights += [(x, y - .12, rail(x) + .1, .05) for x in np.arange(0, 16.6, .42)]
-    # Arcades and stalls
+                rails.append(((DIPPER + c, y - .04, rail(c)), (DIPPER + d, y - .04, rail(d)), .06))
+    rails += [((DIPPER + a, NEAR - .04, track(a) + DECK - .2), (DIPPER + a, NEAR + 1.3, track(LENGTH - a) + .45 + DECK - .2), .02) for a in np.arange(0, LENGTH, 1.2)]
+    parts.append(bundle('trestle', bents + ties + braces, white))
+    parts.append(bundle('dipper track', rails, red, 5))
+    peak = DIPPER + 5.4
+    parts.append(bundle('flagpole', [((peak, NEAR, DECK + 3.15), (peak, NEAR, DECK + 3.9), .02)], '#e9dfcb'))
+    flag = solid('dipper flag', [(peak, NEAR, DECK + 3.9), (peak, NEAR, DECK + 3.62), (peak + .4, NEAR, DECK + 3.76)], [(0, 1, 2), (2, 1, 0)])
+    parts.append(sway(paint(flag, '#e0867c'), lambda p: max(0, p.x - peak) * 2))
+    lights += [(DIPPER + x, NEAR - .13, track(x) + DECK - .1, .045) for x in np.arange(0, LENGTH, .45)]
+
+
+def carousel_canopy(parts, x):
+    """The striped canopy of the swing ride."""
+    cone = lathe('canopy', [(.55, 0), (.5, .05), (.3, .22), (.1, .38), (.02, .55), (0, .55)], lambda co, normal: mix(np.tile(rgb('#7bb3c8'), (len(co), 1)), rgb('#fdf6ea')[None], np.floor(np.arctan2(co[:, 1], co[:, 0]) / math.pi * 6) % 2), 12, angle=20)
+    cone.data.transform(Matrix.Translation((x, 1.0, DECK + 1.0)))
+    parts.append(cone)
+    parts.append(bundle('canopy post', [((x, 1.0, DECK), (x, 1.0, DECK + 1.0), .05)], '#fdf6ea'))
+    parts.append(box('canopy base', (1.0, 1.0, .35), place(x, 1.0, DECK + .18), '#f6ebd2', .02))
+
+
+def logger(parts, x0):
+    """Logger's Revenge: a green steel truss carrying the flume."""
+    green, rods, beams = '#7fbf9a', [], []
+    for k, x in enumerate(np.arange(x0, x0 + 3.41, .5)):
+        for y in (.7, 1.5):
+            rods.append(((x, y, DECK), (x, y, 1.9), .045))
+        rods.append(((x, .7, 1.9), (x, 1.5, 1.9), .04))
+        if k:
+            rods.append(((x - .5, .7, 1.0 if k % 2 else 1.9), (x, .7, 1.9 if k % 2 else 1.0), .03))
+    rods += [((x0 + 3.4, 1.1, 1.9), (x0 + 3.4, 1.1, 2.55), .06), ((x0 + 3.4, 1.1, 2.55), (x0 + 3.8, 1.1, 2.55), .06)]
+    parts.append(bundle('truss', rods, green))
+    parts.append(box('flume', (3.5, .6, .28), place(x0 + 1.7, 1.1, 1.98), '#4f9d90', .03))
+    parts.append(box('lift', (.3, .5, 1.0), place(x0 - .35, 1.1, 1.0), '#f1cf8a', .03))
+    parts.append(bundle('slope', [((x0 - .2, 1.1, 1.9), (x0 + .2, 1.1, DECK), .05)], green))
+
+
+def rise(x, y):
+    """How high the wooded ground behind the Boardwalk stands."""
+    return .45 + (y - 3) * .42 + .35 * fractal(x * .22, y * .22, 5) * min(1, (y - 3) / 2)
+
+
+def hill(low, high):
+    """The rise of trees behind the rides."""
+    xs, ys = np.arange(low, high + .01, .6), np.arange(3, 10.01, .6)
+    verts, tints = [], []
+    for x in xs:
+        for y in ys:
+            verts.append((x, y, rise(x, y)))
+            rough = fractal(x * .5, y * .5, 9)
+            tints.append(mix(rgb('#6f8e7d')[None], rgb('#92ae90')[None], np.array([rough * 1.2 + .4]))[0])
+    ny = len(ys)
+    faces = [(i * ny + j, (i + 1) * ny + j, (i + 1) * ny + j + 1, i * ny + j + 1) for i in range(len(xs) - 1) for j in range(ny - 1)]
+    tints = np.array(tints)
+    return smooth(paint(solid('hill', verts, faces), lambda co, normal: tints), 60)
+
+
+def crown(rng, at, size):
+    """A eucalyptus: a round crown in soft sage."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+    seed = rng.uniform(0, 99)
+    for v in bm.verts:
+        p = v.co * (1 + .17 * fractal(*(v.co * 1.8 + Vector((seed, 0, 0)))) + .05 * fractal(*(v.co * 5 + Vector((0, seed, 0)))))
+        v.co = Vector(at) + Vector((p.x * size * 1.25, p.y * size, p.z * size * (.85 if p.z > 0 else .55)))
+    tone = rng.random()
+
+    def tint(co, normal):
+        rough = np.array([fractal(*(p * 3.2), seed) for p in co])
+        low = mix(np.tile(rgb('#6c8f7d'), (len(co), 1)), rgb('#96b494')[None], normal[:, 2] * .9 + .1 + tone * .25 + rough * .4)
+        return mix(low, rgb('#b6cda0')[None], normal[:, 2] * 1.4 - 1.1 + rough * .3)
+
+    return sway(paint(smooth(mesh_object('crown', bm), 70), tint), lambda p: max(0, p.z - at[2] + size * .5) * .12)
+
+
+def palm(rng, x, y, tall):
+    top = Vector((x + rng.uniform(-.1, .25), y, tall))
+    parts = [rod('palm', (x, y, DECK), top, .055, '#b59b80', 5, .035)]
+    for i in range(9):
+        t = 2 * math.pi * i / 9
+        out = Vector((math.cos(t), math.sin(t), 0)) * rng.uniform(.5, .7)
+        side = Vector((-math.sin(t), math.cos(t), 0)) * .09
+        verts = [top, top + out * .5 + side + Vector((0, 0, .16)), top + out * .5 - side + Vector((0, 0, .16)), top + out + Vector((0, 0, -.16))]
+        parts.append(sway(paint(solid('frond', verts, [(0, 2, 1), (1, 2, 3), (0, 1, 2), (1, 3, 2)]), '#8fae88'), lambda p: .4 * (p - top).length))
+    return parts
+
+
+def boardwalk():
+    """The Santa Cruz Beach Boardwalk from the water, west to east. Seen from far off, so nothing is thinner than a pixel."""
+    parts, lights = [], []
     rng = random.Random(8)
-    x = -6.6
-    walls = ('#f2c9b4', '#f6e3bd', '#bcd6d3', '#f3d3c8', '#dfe0c0', '#c9cfe2')
-    while x < 22:
-        w, h = rng.uniform(1.0, 2.1), rng.uniform(.7, 1.35)
-        front = -.35
-        wall = rng.choice(walls)
-        parts.append(box('stall', (w, 1.2, h), place(x + w / 2, front + .6, .5 + h / 2), wall, .02, cuts=3, least=.8))
-        if rng.random() < .4:
-            parts.append(lathe('dome', [(w * .3, 0), (w * .28, .12), (w * .18, .3), (.05, .42), (.02, .8), (0, .8)], rng.choice(('#dd8871', '#8fb7b5', '#f0cf8c')), 12))
-            parts[-1].data.transform(place(x + w / 2, front + .5, .5 + h))
-        else:
-            parts.append(box('roof', (w + .14, 1.34, .1), place(x + w / 2, front + .6, .53 + h), '#fbf3e4', .015))
-        stripes = max(3, round(w / .2))
-        for i in range(stripes):  # a striped awning
-            slot = w / stripes
-            tone = '#fbf3e4' if i % 2 else rng.choice(('#dd8871', '#7fa9a8')) if i == 0 else tone_
-            if i % 2 == 0:
-                tone_ = tone
-            parts.append(box('awning', (slot, .34, .05), place(x + slot * (i + .5), front - .12, .98) @ Matrix.Rotation(.5, 4, 'X'), tone, 0))
-        lights += [(x + a, front - .3, .5 + h + .04, .045) for a in np.arange(.12, w, .34)]
-        x += w + rng.uniform(.05, .4)
-    # Palms
-    for x in (-8.0, -5.2, 18.7, 21.4, 24.2):
-        tall = rng.uniform(1.8, 2.5)
-        top = Vector((x + rng.uniform(-.1, .25), -.7, tall))
-        parts.append(rod('palm', (x, -.7, .2), top, .06, '#b59b80', 5, .04))
-        for i in range(9):
-            t = 2 * math.pi * i / 9
-            out = Vector((math.cos(t), math.sin(t), 0)) * rng.uniform(.55, .75)
-            side = Vector((-math.sin(t), math.cos(t), 0)) * .09
-            verts = [top, top + out * .5 + side + Vector((0, 0, .16)), top + out * .5 - side + Vector((0, 0, .16)), top + out + Vector((0, 0, -.16))]
-            parts.append(sway(paint(solid('frond', verts, [(0, 2, 1), (1, 2, 3), (0, 1, 2), (1, 3, 2)]), '#8fae88'), lambda p: .4 * (p - top).length))
-    return parts, lights
-
-
-WHEEL = 2.5
+    sand_and_wall(parts, -1.6, 41.4)
+    parts.append(hill(-2, 42))
+    for x in np.arange(0, 41, 2.0):
+        for _ in range(2):
+            size = rng.uniform(.9, 1.5)
+            at = (x + rng.uniform(-.9, .9), rng.uniform(3.6, 7.5))
+            parts.append(crown(rng, (*at, rise(*at) + size * .45), size))
+    casino(parts, lights)
+    aframe(parts, 7.55)
+    double_shot(parts, lights, 8.9)
+    looper(parts, lights, 9.5)
+    dome_hall(parts, 14.4, .9)
+    strip(parts, lights, 15.7)
+    turret_house(parts, 18.8)
+    giant_dipper(parts, lights)
+    carousel_canopy(parts, 31.5)
+    logger(parts, 32.4)
+    for x, tall in ((6.9, 2.3), (13.0, 2.0), (15.4, 2.5), (18.6, 2.2), (22.5, 2.4), (31.0, 2.0), (36.1, 2.3), (39.0, 2.1)):
+        parts += palm(rng, x, -.15, DECK + tall)
+    for x in (12.6, 26.0):  # lifeguard towers on the sand
+        parts.append(box('guard', (.5, .5, .5), place(x, -1.3, .95), '#f6f3ea', .02))
+        parts.append(blocks('guard stripe', [((.52, .52, .14), place(x, -1.3, .95))], TEAL))
+        parts.append(bundle('guard legs', [((x + a, -1.3 + b, .2), (x + a, -1.3 + b, .7), .025) for a in (-.22, .22) for b in (-.22, .22)], '#dad2c0'))
+    for o in parts:
+        o.data.transform(Matrix.Translation((-MIDDLE, 0, 0)))
+    lights = [(x - MIDDLE, y, z, size) for x, y, z, size in lights]
+    heights = [round(track(x) + DECK - .2, 3) for x in np.arange(0, LENGTH + .01, .2)]
+    return parts, lights, heights
 
 
 def wheel():
-    parts, lights = [], []
-    for y in (-.22, .22):
-        for r in (WHEEL, WHEEL * .82):
-            spots = [Vector((r * math.cos(t), y, r * math.sin(t))) for t in np.linspace(0, 2 * math.pi, 37)]
-            parts += [rod('rim', a, b, .04, '#fdf4e6', 4) for a, b in zip(spots, spots[1:])]
-        for i in range(12):
-            t = 2 * math.pi * i / 12
-            parts.append(rod('spoke', (0, y, 0), (WHEEL * math.cos(t), y, WHEEL * math.sin(t)), .032, '#f3e2cd', 4))
-    parts.append(lathe('hub', [(0, -.3), (.24, -.3), (.24, .3), (0, .3)], '#dd8871', 14))
-    parts[-1].data.transform(Matrix.Rotation(math.pi / 2, 4, 'X'))
-    for i in range(36):
-        t = 2 * math.pi * i / 36
-        lights.append((WHEEL * math.cos(t), -.3, WHEEL * math.sin(t), .055))
+    """The Ferris wheel, in its own model so that it can turn."""
+    rims, spokes, lights = [], [], []
+    for y in (-.16, .16):
+        for r in (WHEEL, WHEEL * .8):
+            spots = [Vector((r * math.cos(t), y, r * math.sin(t))) for t in np.linspace(0, 2 * math.pi, 33)]
+            rims += [(a, b, .03) for a, b in zip(spots, spots[1:])]
+        spokes += [((0, y, 0), (WHEEL * math.cos(t), y, WHEEL * math.sin(t)), .022) for t in (2 * math.pi * i / 12 for i in range(12))]
+    spokes += [((WHEEL * math.cos(t), -.16, WHEEL * math.sin(t)), (WHEEL * math.cos(t), .16, WHEEL * math.sin(t)), .02) for t in (2 * math.pi * i / 12 for i in range(12))]
+    hub = lathe('hub', [(0, -.2), (.16, -.2), (.16, .2), (0, .2)], '#dd8871', 14)
+    hub.data.transform(Matrix.Rotation(math.pi / 2, 4, 'X'))
+    parts = [bundle('rim', rims, '#fdf4e6'), bundle('spoke', spokes, '#f3e2cd'), hub]
+    lights += [(WHEEL * math.cos(t), -.24, WHEEL * math.sin(t), .045) for t in (2 * math.pi * i / 30 for i in range(30))]
     for i in range(12):
         t = 2 * math.pi * i / 12
-        lights += [(r * WHEEL * math.cos(t), -.3, r * WHEEL * math.sin(t), .04) for r in (.3, .55)]
+        lights += [(r * WHEEL * math.cos(t), -.24, r * WHEEL * math.sin(t), .035) for r in (.3, .55)]
     return join('wheel', parts), lights
 
 
 def gondola():
-    parts = [box('seat', (.44, .34, .22), place(0, 0, -.36), '#ffffff', .03, GLOSS), box('canopy', (.5, .4, .05), place(0, 0, -.02), '#ffffff', .01, GLOSS)]
-    parts += [rod('strut', (x, 0, -.36), (x, 0, 0), .022, '#fdf4e6', 4) for x in (-.18, .18)]
+    parts = [box('seat', (.27, .22, .14), place(0, 0, -.22), '#ffffff', .02, GLOSS), box('canopy', (.31, .25, .03), place(0, 0, -.01), '#ffffff', .01, GLOSS)]
+    parts += [rod('strut', (x, 0, -.22), (x, 0, 0), .014, '#fdf4e6', 4) for x in (-.11, .11)]
     return join('gondola', parts)
 
 
 def legs():
     """What the wheel turns on."""
-    parts = []
-    for y in (-.42, .42):
-        for x in (-1.25, 1.25):
-            parts.append(rod('leg', (x, y, .4), (0, y, 3.1), .06, '#8fb7b5', 5))
-        parts.append(rod('cross', (-.62, y, 1.75), (.62, y, 1.75), .045, '#8fb7b5', 5))
-    return parts
+    x, y, z = HUB
+    rods = []
+    for dy in (-.4, .4):
+        rods += [((x + a, y + dy, DECK), (x, y + dy, z), .055) for a in (-1.2, 1.2)]
+        rods.append(((x - .6, y + dy, 1.35), (x + .6, y + dy, 1.35), .04))
+    rods.append(((x, y - .4, z), (x, y + .4, z), .05))
+    o = bundle('legs', rods, '#8fc3b8', 5)
+    o.data.transform(Matrix.Translation((-MIDDLE, 0, 0)))
+    return o
 
 
 # Sloop -------------------------------------------------------------------------
@@ -811,11 +872,11 @@ def stroll(tri):
     return np.array(out)
 
 
-SHORE = {'low': (-13, -7), 'size': (36, 12), 'cells': (180, 60), 'far': 2.5}
+SHORE = {'low': (-10, -4), 'size': (54, 10.5), 'cells': (270, 52), 'far': 2.5}
 
 
 def shoreline(o):
-    """How far each spot of water around the point is from the nearest stone, for the foam."""
+    """How far each spot of water around the jetty is from the nearest stone, for the foam."""
     mesh = o.data
     mesh.calc_loop_triangles()
     co = np.array([v.co[:] for v in mesh.vertices])
@@ -831,7 +892,7 @@ def shoreline(o):
     x = SHORE['low'][0] + (np.arange(nx) + .5) / nx * w
     y = -SHORE['low'][1] - h + (np.arange(ny) + .5) / ny * h
     spots = np.stack(np.meshgrid(x, y[::-1]), -1).reshape(-1, 2)
-    d = np.concatenate([np.sqrt(((part[:, None] - cut) ** 2).sum(2)).min(1) for part in np.array_split(spots, 24)])
+    d = np.concatenate([np.sqrt(((part[:, None] - cut) ** 2).sum(2)).min(1) for part in np.array_split(spots, 48)])
     return np.round(np.clip(d / SHORE['far'], 0, 1) * 255).astype(np.uint8)
 
 
@@ -842,24 +903,21 @@ def main():
     openings = join('openings', openings)
     tower = join('lighthouse', tower)
     for o in (tower, openings):
-        o.data.transform(Matrix.Translation((0, 0, LEDGE)))
-    land = join('land', point())
+        o.data.transform(Matrix.Translation((0, 0, LEDGE - .03)))
+    land = join('land', jetty())
     boat, bird = sloop(), gull()
-    fair, fair_lights = boardwalk()
+    fair_parts, fair_lights, heights = boardwalk()
+    fair = join('boardwalk', fair_parts + [legs()])
     ring, ring_lights = wheel()
-    pier = legs()
-    for o in pier:
-        o.data.transform(place(-3.4, .2, 0))
-    fair = join('boardwalk', fair + pier)
     seat = gondola()
     for i, o in enumerate((boat, bird, fair, ring, seat)):
         o.location.y = 60 * (i + 1)
     bake([land, tower, openings, boat, bird, fair, seat], openings)
     coast = join_baked([land, tower, openings])
     foam = shoreline(coast)
-    cull(coast, [(-11, -40, 2.7), (-10, -40, 2.7), (-12, -44, 5), (-4, -38, 5)])
-    cull(fair, [(20, -95, 3), (0, -95, 5), (10, -100, 4)])
-    models = {**{c: (o, 2, 1023) for c, o in glyphs.items()}, 'coast': (coast, 28, 4095), 'boardwalk': (fair, 32, 2047), 'wheel': (ring, 4, 511), 'gondola': (seat, 2, 255), 'sloop': (boat, 4, 1023), 'gull': (bird, 2, 511)}
+    cull(coast, [(-9.2, -40, 2.5), (-9.2, -40, 2.9), (-12, -40, 3.1), (-9.2, -44, 4.5), (-4.4, -38, 4.4), (-4.4, -42, 6), (0, -38, 4.4), (-6, -40, 2.7)])
+    cull(fair, [(17, -72, 2.5), (17, -72, 2.9), (24, -72, 3), (11, -72, 3), (17, -76, 4.5), (16, -66, 4.4)])
+    models = {**{c: (o, 2, 1023) for c, o in glyphs.items()}, 'coast': (coast, 48, 4095), 'boardwalk': (fair, 32, 2047), 'wheel': (ring, 4, 511), 'gondola': (seat, 2, 255), 'sloop': (boat, 4, 1023), 'gull': (bird, 2, 511)}
     vertices, indices, parts, base, first = [], [], {}, 0, 0
     for name, (o, scale, steps) in models.items():
         v, i = pack(o, scale, steps)
@@ -871,9 +929,10 @@ def main():
     print('COAST', {k: p['count'] // 3 for k, p in parts.items()})
     assert base < 65536, base
     # Bulbs: x, y, z and size in thousandths, on the page's axes
+    lamp = LEDGE - .03 + GALLERY + .4
     lights, spots = {}, []
     shown = {c: [(x, -.07, z, .032) for x, z in bulbs[c]] for c in glyphs}
-    shown |= {'coast': [(0, 0, LEDGE + 4.86, .2)], 'boardwalk': fair_lights, 'wheel': ring_lights}
+    shown |= {'coast': [(0, 0, lamp, .16)], 'boardwalk': fair_lights, 'wheel': ring_lights}
     for name, some in shown.items():
         lights[name] = {'first': len(spots), 'count': len(some)}
         spots += [(x, z, -y, size) for x, y, z, size in some]
@@ -888,9 +947,10 @@ def main():
     with open(os.path.join(HERE, '../src/assets/coast.bin'), 'wb') as f:
         f.write(blob)
     layout = {row.replace(' ', '').lower(): [{'char': c, 'x': round(x, 3), 'half': round(w, 3)} for c, x, w in places] for row, places in rows.items()}
-    rails = [round(track(x), 3) for x in np.arange(0, 16.61, .2)]
+    hub = [round(HUB[0] - MIDDLE, 3), HUB[2], -HUB[1]]
+    train = {'x': round(DIPPER - MIDDLE, 3), 'z': -NEAR, 'step': .2, 'length': LENGTH, 'heights': heights}
     with open(os.path.join(HERE, '../src/data/coast.json'), 'w') as f:
-        json.dump({'parts': parts, 'lights': lights, 'rows': layout, 'shore': SHORE, 'rails': rails, 'wheel': WHEEL}, f, separators=(',', ':'))
+        json.dump({'parts': parts, 'lights': lights, 'rows': layout, 'shore': SHORE, 'train': train, 'wheel': {'radius': WHEEL, 'hub': hub}, 'lamp': round(lamp, 3)}, f, separators=(',', ':'))
         f.write('\n')
     os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'out/coast.blend'))

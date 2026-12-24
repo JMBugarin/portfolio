@@ -1,14 +1,16 @@
 import meshUrl from '../assets/coast.bin?url'
 import model from '../data/coast.json'
+import { brightness, flicker, pop, release, SPLASHES, surface, WAVE, type Source } from './motion'
 
 /*
- * The front page scene: my name as boardwalk signs afloat in Monterey Bay, a lighthouse on a sandstone point,
- * the Santa Cruz Boardwalk, and the mountains behind them. One unit is the height of a letter.
+ * The front page scene: my name as boardwalk signs afloat in Monterey Bay, Walton Lighthouse on its jetty of concrete jacks,
+ * the Santa Cruz Beach Boardwalk, and the mountains behind them. One unit is the height of a letter.
  */
 
 const WAVES = 18
 const LONG = 6
 const BUOYS = 13
+const glsl = (value: number) => (Number.isInteger(value) ? `${value}.` : String(Number(value.toFixed(5))))
 
 // Direction in degrees from +x, wavelength, height. The first ones carry the letters, the rest only bend the light.
 const waves = [
@@ -53,6 +55,7 @@ const shared = /* glsl */ `#version 300 es
 precision highp float;
 ${Object.keys(tones).map((name, i) => `#define ${name.toUpperCase()} uTone[${i}]`).join('\n')}
 #define BULB vec3(1., .72, .36)
+#define BEAM vec3(.5, 1., .8)
 uniform vec3 uTone[${Object.keys(tones).length}];
 uniform vec3 uEye, uLamp;
 uniform vec4 uLens; // half width, half height, horizon, one pixel. All tangents.
@@ -122,7 +125,7 @@ vec3 beam(vec3 from, vec3 d, float far) {
     float start = max(smoothstep(.2, 1.6, along), smoothstep(.5, .9, abs(dv))); // leaves the lantern room before it glows
     sum += exp(-gap * gap / (width * width)) / (width * sqrt(max(den, .004))) * exp(-along * .035) * smoothstep(80., 20., along) * start;
   }
-  return BULB * sum * uNight * .016;
+  return BEAM * sum * uNight * .015;
 }
 
 // How much of the beam lands on a point.
@@ -221,13 +224,14 @@ void main() {
   vec3 light = FILL * mix(.42, .74, n.y * .5 + .5) * open;
   light += SHALLOW * .16 * max(-n.y, 0.);
   light += LIGHT * wrap * .82 * mix(.45, 1., open);
-  light += BULB * lit(vAt) * (max(dot(n, normalize(uLamp - vAt)), 0.) + .3) * .35 * open;
+  light += BEAM * lit(vAt) * (max(dot(n, normalize(uLamp - vAt)), 0.) + .3) * .35 * open;
   vec3 c = base * light;
   if (vMaterial == 3) c += base * BULB * uLit * (.12 + uNight * .8);
   vec3 shine = reflect(-v, n);
   float edge = pow(1. - max(dot(n, v), 0.), 5.);
   c += gloss * (LIGHT * .55 * pow(max(dot(shine, sun), 0.), 26.) + (.04 + .7 * edge) * sky(normalize(shine * vec3(1, 1, -1)), .12)) * open;
   if (vMaterial == 2) c = mix(c + ZENITH * .12, BULB * vec3(1.05, 1.1, 1.3), uNight * .92);
+  if (vMaterial == 4) c = mix(c + ZENITH * .1, BEAM * 1.2, uNight * .96);
   color = finish(srgb(haze(c, far) + beam(uEye, -v, far))) * (uFlip < 0. ? exp(-above * uFade) : 1.);
 }`
 
@@ -236,10 +240,11 @@ layout(location = 0) in vec4 aBulb; // spot and size, in thousandths
 uniform mat3 uTurn;
 uniform vec3 uAt;
 uniform float uScale, uLevel, uFlip, uLit;
+uniform vec3 uFlick; // a loose bulb dims a little out of step with its neighbours
 out float vLit, vCore;
 void main() {
   vec3 p = uTurn * aBulb.xyz * uScale / 1000. + uAt;
-  vLit = uLit * (.74 + .26 * sin(uTime * 2.1 - p.x * 1.4 + float(gl_VertexID % 3) * .9));
+  vLit = uLit * uFlick[gl_VertexID % 3] * (.74 + .26 * sin(uTime * 2.1 - p.x * 1.4 + float(gl_VertexID % 3) * .9));
   if (uFlip < 0.) p.y = 2. * uLevel - p.y;
   p -= uEye;
   float size = aBulb.w * uScale / 1000. / (-p.z * uLens.w);
@@ -251,13 +256,14 @@ void main() {
 
 const bulbFragment = /* glsl */ `${common}
 in float vLit, vCore;
+uniform vec3 uHue, uGlass;
 out vec4 color;
 void main() {
   float r = length(gl_PointCoord * 2. - 1.) / vCore;
   float core = smoothstep(1.2, .7, r), halo = exp(-r * .95) * smoothstep(5.5, 2.5, r);
-  vec3 glass = mix(vec3(.93, .84, .70), vec3(1., .96, .84), vLit);
+  vec3 glass = mix(uGlass * vec3(.93, .875, .83), uGlass, vLit);
   float glow = vLit * mix(.38, .85, uNight);
-  color = vec4(glass * core + vec3(1., .74, .42) * halo * glow * (1. - core), core);
+  color = vec4(glass * core + uHue * halo * glow * (1. - core), core);
 }`
 
 const waterVertex = /* glsl */ `${shared}
@@ -282,10 +288,25 @@ const waterFragment = /* glsl */ `${common}
 in vec3 vAt;
 uniform vec4 uWave[${WAVES}], uShore;
 uniform float uHeight[${WAVES}], uSand;
-uniform vec4 uBuoy[${BUOYS}]; // x, z, half its width, how hard it moves
+uniform vec4 uBuoy[${BUOYS}]; // x, z, half its width, seconds since the letter was let go
+uniform float uPush[${BUOYS}]; // how big the letter is
 uniform sampler2D uMirror, uCoast;
 uniform vec2 uSize;
 out vec4 color;
+
+// What a letter sends over the water as it comes out of the sea: rings, as motion.ts has them.
+const int SPLASHES = ${SPLASHES.length};
+const float SPLASH_AGE[SPLASHES] = float[SPLASHES](${SPLASHES.map(({ age }) => glsl(age)).join(', ')});
+const float SPLASH_POWER[SPLASHES] = float[SPLASHES](${SPLASHES.map(({ power }) => glsl(power)).join(', ')});
+vec2 ring(float r, float age) {
+  float s = r - ${glsl(WAVE.speed)} * age;
+  float envelope = exp(-s * s / ${glsl(WAVE.width ** 2)});
+  float fall = exp(-age / ${glsl(WAVE.life)}) / sqrt(1. + r / ${glsl(WAVE.near)});
+  float c = cos(${glsl(WAVE.k)} * s), n = sin(${glsl(WAVE.k)} * s);
+  float height = envelope * c;
+  float slope = envelope * (-2. * s * c / ${glsl(WAVE.width ** 2)} - ${glsl(WAVE.k)} * n);
+  return fall * vec2(height, slope - height / (2. * (${glsl(WAVE.near)} + r)));
+}
 void main() {
   vec3 to = uEye - vAt;
   float far = length(to);
@@ -301,15 +322,25 @@ void main() {
     slope += uHeight[i] * k * cos(dot(k, vAt.xz) + uWave[i].z) * keep;
     rough += uHeight[i] * uHeight[i] * dot(k, k) * (1. - keep * keep);
   }
-  // Every letter sends out ripples.
+  // Every letter sends out ripples, and rings when it comes out of the sea.
   for (int i = 0; i < ${BUOYS}; i++) {
-    vec2 q = vAt.xz - uBuoy[i].xy;
-    q.x = sign(q.x) * max(abs(q.x) - uBuoy[i].z * .8, 0.);
+    vec4 buoy = uBuoy[i];
+    if (buoy.w <= 0.) continue;
+    vec2 q = vAt.xz - buoy.xy;
+    q.x = sign(q.x) * max(abs(q.x) - buoy.z * .8, 0.);
     float r = length(q);
-    if (r > 2.4) continue;
-    float push = uBuoy[i].w * exp(-r * 2.2) * smoothstep(2.4, 1.6, r);
-    slope += q / max(r, .02) * .2 * push * cos(r * 11. - uTime * 3.2 + float(i) * 1.7);
-    foam += uBuoy[i].w * smoothstep(.26 + .16 * noise(vAt.xz * 7. + uTime * .3), .06, r) * .6;
+    vec2 away = q / max(r, .02);
+    if (r < 2.4) {
+      float calm = (.5 + 3. * exp(-buoy.w * 1.8)) * smoothstep(0., .25, buoy.w) * uPush[i];
+      slope += away * .2 * calm * exp(-r * 2.2) * smoothstep(2.4, 1.6, r) * cos(r * 11. - uTime * 3.2 + float(i) * 1.7);
+      foam += calm * smoothstep(.26 + .16 * noise(vAt.xz * 7. + uTime * .3), .06, r) * .6;
+    }
+    for (int e = 0; e < SPLASHES; e++) {
+      float age = buoy.w - SPLASH_AGE[e];
+      if (age <= 0. || abs(r - ${glsl(WAVE.speed)} * age) > ${glsl(3.2 * WAVE.width)}) continue;
+      slope += away * ring(r, age).y * ${glsl(WAVE.size)} * uPush[i] * SPLASH_POWER[e];
+      foam += uPush[i] * SPLASH_POWER[e] * exp(-age * 2.8) * smoothstep(.9, .1, r) * .7;
+    }
   }
   // The sea breaks on the point.
   vec2 map = (vAt.xz - uShore.xy) / uShore.zw;
@@ -346,8 +377,8 @@ void main() {
 
   // The last wave runs out on the sand, and the sand is the page.
   float x = (gl_FragCoord.x - uSize.x * .5) * uLens.w, y = gl_FragCoord.y * uLens.w;
-  float lace = noise(vec2(x * 11., uTime * .1)) * .02 + noise(vec2(x * 37., uTime * .17 + 5.)) * .006 + .008 * sin(x * 8. + uTime * .21);
-  float run = .013 * sin(uTime * .62 + x * 1.7) + .006 * sin(uTime * 1.07 + 2.);
+  float lace = noise(vec2(x * 11., uTime * .1)) * .013 + noise(vec2(x * 37., uTime * .17 + 5.)) * .004 + .005 * sin(x * 8. + uTime * .21);
+  float run = .008 * sin(uTime * .62 + x * 1.7) + .004 * sin(uTime * 1.07 + 2.);
   float depth = y - uSand - lace - run;
   vec3 sand = srgb(PAGE);
   shown = mix(shown, mix(sand, srgb(SHALLOW), .35), exp(-max(depth, 0.) * 24.) * .9);
@@ -377,20 +408,18 @@ interface Shot {
   sun: [side: number, up: number]
   moon: [side: number, up: number]
   boat: { x: number; z: number; scale: number }
-  sand: number
 }
 
 const shots = {
   wide: {
     frame: { across: 0.65, horizon: 0.5 },
-    eye: [2.9, 20],
+    eye: [2.5, 20],
     rows: [{ letters: model.rows.joshuabugarin, z: 0, scale: 1 }],
-    lighthouse: [9.2, -20],
-    boardwalk: { x: -27, z: -52, scale: 1 },
+    lighthouse: [10.4, -20],
+    boardwalk: { x: -17.7, z: -52, scale: 0.85 },
     sun: [0.055, 0.082],
     moon: [0.175, 0.175],
-    boat: { x: -3, z: -34, scale: 1 },
-    sand: 0.05,
+    boat: { x: 0.6, z: -17, scale: 1.4 },
   },
   tall: {
     frame: { across: 0.325, horizon: 0.58 },
@@ -399,12 +428,11 @@ const shots = {
       { letters: model.rows.joshua, z: -6, scale: 1.45 },
       { letters: model.rows.bugarin, z: 0, scale: 1 },
     ],
-    lighthouse: [4.4, -24],
-    boardwalk: { x: -16, z: -62, scale: 0.8 },
+    lighthouse: [5, -24],
+    boardwalk: { x: -12, z: -62, scale: 0.75 },
     sun: [-0.02, 0.064],
     moon: [-0.1, 0.082],
-    boat: { x: -2.5, z: -34, scale: 0.9 },
-    sand: 0.05,
+    boat: { x: -3.5, z: -17, scale: 1.1 },
   },
 } satisfies Record<string, Shot>
 
@@ -569,64 +597,102 @@ interface Thing {
   /** How soon its reflection fades with height. */
   fade?: number
   lit?: number
+  /** How much light each third of its bulbs gives, when one of them is loose. */
+  flick?: [number, number, number]
 }
 
 const parts = new Map(Object.entries(model.parts))
 const bulbs = new Map(Object.entries(model.lights))
 const cars = ['#dd8871', '#8fb7b5', '#f0cf8c', '#c9b3cf', '#a9c08d', '#f3d3c8']
+const steady: [number, number, number] = [1, 1, 1]
+const [warm, green, warmGlass, greenGlass] = [[1, 0.74, 0.42], [0.5, 1, 0.8], [1, 0.96, 0.84], [0.85, 1, 0.93]].map((color) => new Float32Array(color))
 
 /** Where everything is at a moment. The scene arrives over the first few seconds. */
-function arrange(shot: Shot, time: number, since: number, night: number, reach: (z: number) => number) {
+function arrange(shot: Shot, time: number, since: number, night: number) {
   const things: Thing[] = []
-  const buoys: number[] = []
   const [lx, lz] = shot.lighthouse
   const after = (start: number, length: number) => 1 - (1 - clamp((since - start) / length)) ** 3
 
-  let i = 0
-  for (const { letters, z, scale } of shot.rows) {
+  const letters = shot.rows.flatMap(({ letters, z, scale }) => {
     const middle = (letters[0]!.x - letters[0]!.half + letters.at(-1)!.x + letters.at(-1)!.half) / 2
-    for (const { char, x, half } of letters) {
-      const at = (x - middle) * scale
-      const { y, dx, dz } = swell(at, z, time)
-      // Each letter surfaces, bobs, and then its bulbs come on.
-      const up = Math.max(0, since - 0.35 - i * 0.085)
-      const bob = Math.exp(-up * 3.6) * Math.cos(up * 7.5)
-      const sway = Math.exp(-up * 2.4) * Math.sin(up * 6 + i) * 0.16
-      const on = clamp((up - 0.75) * 3) * (up < 1.3 && Math.sin(up * 60) > 0.4 ? 0.3 : 1)
-      things.push({ part: char, at: [at, y - (0.05 + 1.75 * bob) * scale, z], scale, level: y, turn: turn(dz * 0.7, 0, dx * 0.8 + sway), fade: 1.7 / scale, lit: on })
-      buoys.push(at, z, half * scale, up > 0 ? 0.5 + 3 * Math.exp(-up * 1.8) : 0)
-      i++
-    }
-  }
+    return letters.map(({ char, x, half }) => ({ char, x: (x - middle) * scale, z, half, scale }))
+  })
+  const sources: Source[] = letters.map(({ x, z, half, scale }, i) => ({ x, z, half, scale, release: release(i) }))
+  const loose = since > 4 ? flicker(since, letters.length) : undefined
+
+  const buoys = new Float32Array(BUOYS * 4)
+  const pushes = new Float32Array(BUOYS)
+  letters.forEach(({ char, x, z, half, scale }, i) => {
+    const { y, dx, dz } = swell(x, z, time)
+    const rings = surface(x, z, since, sources)
+    // Each letter is let go from under the water, shoots out of it and falls back, and its bulbs come on.
+    const age = since - release(i)
+    const sway = age > 0 ? Math.exp(-age * 2.4) * Math.sin(age * 6 + i) * 0.16 : 0
+    const on = clamp((age - 0.7) * 3) * (age < 1.4 && Math.sin(age * 60) > 0.4 ? 0.3 : 1)
+    const flick = loose?.letter === i ? ([-0.03, 0, 0.03].map((shift) => brightness(loose, since + shift)) as [number, number, number]) : undefined
+    things.push({
+      part: char,
+      at: [x, y + rings.y + pop(age) * scale, z],
+      scale,
+      level: y + rings.y,
+      turn: turn((dz + rings.dz * 0.5) * 0.7, 0, (dx + rings.dx * 0.5) * 0.8 + sway),
+      fade: 1.7 / scale,
+      lit: on,
+      flick,
+    })
+    buoys.set([x, z, half * scale, age], i * 4)
+    pushes[i] = scale
+  })
 
   things.push({ part: 'coast', at: [lx, 0, lz], scale: 1, lit: 0.25 + night })
 
   const fair = shot.boardwalk
   const on = (0.35 + 0.65 * night) * after(1.4, 0.8)
   things.push({ part: 'boardwalk', at: [fair.x, 0, fair.z], scale: fair.scale, lit: on })
-  const hub: Spot = [fair.x - 3.4 * fair.scale, 3.1 * fair.scale, fair.z - 0.2 * fair.scale]
+  const [hx, hy, hz] = model.wheel.hub
+  const hub: Spot = [fair.x + hx! * fair.scale, hy! * fair.scale, fair.z + hz! * fair.scale]
   const spin = time * 0.12
   things.push({ part: 'wheel', at: hub, scale: fair.scale, turn: turn(0, 0, spin), lit: on })
   for (let k = 0; k < 12; k++) {
     const angle = spin + (k * Math.PI) / 6
-    const arm = model.wheel * fair.scale
+    const arm = model.wheel.radius * fair.scale
     things.push({ part: 'gondola', at: [hub[0] + Math.cos(angle) * arm, hub[1] + Math.sin(angle) * arm, hub[2]], scale: fair.scale, tint: cars[k % cars.length]! })
   }
-  // The coaster's train goes around, then waits for passengers.
-  const rail = (x: number) => model.rails[Math.min(model.rails.length - 1, Math.max(0, Math.round(x / 0.2)))]!
-  const ride = (time * 1.5) % 24
+  // The Giant Dipper's train goes around, then waits for passengers.
+  const { heights, step, length } = model.train
+  const rail = (x: number) => heights[Math.min(heights.length - 1, Math.max(0, Math.round(x / step)))]!
+  const ride = (time * 1.5) % (length + 8)
   for (let k = 0; k < 4; k++) {
     const x = ride - k * 0.5
-    if (x < 0 || x > 16.4) continue
-    const lift = rail(x) + (rail(x + 0.2) - rail(x)) * ((x / 0.2) % 1)
-    things.push({ part: 'gondola', at: [fair.x + x * fair.scale, (lift + 0.42) * fair.scale, fair.z - 0.2 * fair.scale], scale: 0.8 * fair.scale, turn: turn(0, 0, Math.atan((rail(x + 0.2) - rail(x - 0.2)) / 0.4)), tint: cars[0]! })
+    if (x < 0 || x > length - step) continue
+    const lift = rail(x) + (rail(x + step) - rail(x)) * ((x / step) % 1)
+    things.push({
+      part: 'gondola',
+      at: [fair.x + (model.train.x + x) * fair.scale, (lift + 0.3) * fair.scale, fair.z + model.train.z * fair.scale],
+      scale: 0.9 * fair.scale,
+      turn: turn(0, 0, Math.atan((rail(x + step) - rail(x - step)) / (2 * step))),
+      tint: cars[0]!,
+    })
   }
 
+  // The sloop rides at anchor. The letters' rings reach it a few seconds after they come out, and it rocks.
   const { x, z, scale } = shot.boat
-  const wide = reach(z) + 2
-  const drift = ((((x + time * 0.13 + wide) % (wide * 2)) + wide * 2) % (wide * 2)) - wide
-  const boat = swell(drift, z, time)
-  things.push({ part: 'sloop', at: [drift, boat.y, z], scale, level: boat.y, turn: turn(boat.dz * 0.6, 0.35, boat.dx * 0.6 - 0.02) })
+  const bx = x + 1.2 * Math.sin(time * 0.04)
+  const half = 1.1 * scale
+  const sea = (at: number) => {
+    const long = swell(at, z, time)
+    const rings = surface(at, z, since, sources)
+    return { y: long.y + rings.y, dx: long.dx + rings.dx, dz: long.dz + rings.dz, rings }
+  }
+  const [bow, stern, middle] = [sea(bx + half), sea(bx - half), sea(bx)]
+  const pitch = (bow.rings.y - stern.rings.y) / (2 * half)
+  things.push({
+    part: 'sloop',
+    at: [bx, middle.y, z],
+    scale,
+    level: middle.y,
+    turn: turn(middle.dz * 0.6, 0.35 + 0.12 * Math.sin(time * 0.04 + 1), (middle.dx - middle.rings.dx) * 0.6 + pitch * 2.2 + middle.rings.dx * 0.8 - 0.02),
+  })
 
   // Gulls wheel around the lighthouse. They glide, then beat their wings for a moment.
   for (let k = 0; k < 4; k++) {
@@ -635,13 +701,13 @@ function arrange(shot: Shot, time: number, since: number, night: number, reach: 
     const beat = Math.max(0, Math.sin(time * 0.7 + k * 2)) * Math.sin(time * 9 + k)
     things.push({
       part: 'gull',
-      at: [lx + Math.cos(around) * far, 5.9 + k * 0.7 + Math.sin(around * 1.7) * 0.4, lz + Math.sin(around) * far],
+      at: [lx + Math.cos(around) * far, 6.3 + k * 0.7 + Math.sin(around * 1.7) * 0.4, lz + Math.sin(around) * far],
       scale: 0.42,
       turn: turn(0.4, -around - Math.PI / 2, 0),
       flap: 0.1 + beat * 0.45,
     })
   }
-  return { things, buoys }
+  return { things, buoys, pushes }
 }
 
 export interface Coast {
@@ -670,6 +736,8 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
   const target = gl.createFramebuffer()
   let shot: Shot = shots.wide
   let lens: [number, number, number, number] = [1, 1, 0, 0]
+  /** Where the sea ends on the sand, as a tangent above the bottom of the picture. */
+  let sand = 0.02
 
   function resize(sharpness: number) {
     const { clientWidth: width, clientHeight: height } = canvas
@@ -681,6 +749,9 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     const upright = (across * height) / width
     const horizon = (frame.offsetTop + frame.offsetHeight * shot.frame.horizon) / height
     lens = [across, upright, upright * (2 * horizon - 1), (2 * across) / canvas.width]
+    // The sea always runs on beyond the foot of the name, whatever the shape of the window.
+    const below = (1 - horizon) * height * ((2 * across) / width)
+    sand = Math.min(0.03, Math.max(0, below - (shot.eye[0] + 0.05) / shot.eye[1] - 0.065))
 
     const [w, h] = [canvas.width >> 1, canvas.height >> 1]
     gl.activeTexture(gl.TEXTURE0 + MIRROR)
@@ -705,7 +776,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     const wave = new Float32Array(waves.flatMap(({ x, z, speed, phase }) => [x, z, (phase - speed * time) % (2 * Math.PI), 0]))
     const heights = new Float32Array(waves.map(({ height }) => height))
     const tone = tonesAt(night)
-    const { things, buoys } = arrange(shot, time, since, night, (z) => lens[0] * (eye[2] - z))
+    const { things, buoys, pushes } = arrange(shot, time, since, night)
     const nightfall = clamp(night * 1.6 - 0.6)
 
     const share = ({ program, at }: Pass, pixel = lens[3]) => {
@@ -713,7 +784,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
       gl.uniform3fv(at.uTone ?? null, tone)
       gl.uniform3f(at.uEye ?? null, ...eye)
       gl.uniform4f(at.uLens ?? null, lens[0], lens[1], lens[2], pixel)
-      gl.uniform3f(at.uLamp ?? null, lx, 6.36, lz)
+      gl.uniform3f(at.uLamp ?? null, lx, model.lamp, lz)
       gl.uniform2f(at.uBeam ?? null, Math.cos(angle), Math.sin(angle))
       gl.uniform2f(at.uSun ?? null, shot.sun[0], shot.sun[1] - night * 0.24 - settle * 0.05)
       gl.uniform2f(at.uMoon ?? null, shot.moon[0], shot.moon[1] - (1 - night) * 0.2 - settle * 0.03)
@@ -725,11 +796,11 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
       gl.uniform1fv(at.uHeight ?? null, heights)
     }
 
-    const put = ({ at }: Pass, { at: spot, scale, level = 0, turn = upright, lit = 0 }: Thing, size: number) => {
+    const put = ({ at }: Pass, { at: spot, scale, level = 0, turn = upright, lit = 0 }: Thing, size: number, dim = 1) => {
       gl.uniform3f(at.uAt!, ...spot)
       gl.uniform1f(at.uScale!, scale * size)
       gl.uniform1f(at.uLevel!, level)
-      gl.uniform1f(at.uLit!, lit)
+      gl.uniform1f(at.uLit!, lit * dim)
       gl.uniformMatrix3fv(at.uTurn!, false, turn)
     }
     const objects = (flip: number) => {
@@ -739,7 +810,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
       gl.bindVertexArray(shapes.mesh)
       for (const thing of things) {
         const { first, count, scale } = parts.get(thing.part)!
-        put(pass.solid, thing, scale)
+        put(pass.solid, thing, scale, thing.flick?.[1])
         gl.uniform1f(pass.solid.at.uFlap!, thing.flap ?? 0)
         gl.uniform1f(pass.solid.at.uFade!, thing.fade ?? 0.06)
         gl.uniform3fv(pass.solid.at.uTint!, channels(thing.tint ?? '#ffffff'))
@@ -755,6 +826,10 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
         const some = bulbs.get(thing.part)
         if (!some) continue
         put(pass.bulb, thing, 1)
+        gl.uniform3fv(pass.bulb.at.uFlick!, thing.flick ?? steady)
+        // The lamp is green, like the real light. The signs are warm.
+        gl.uniform3fv(pass.bulb.at.uHue!, thing.part === 'coast' ? green : warm)
+        gl.uniform3fv(pass.bulb.at.uGlass!, thing.part === 'coast' ? greenGlass : warmGlass)
         gl.drawArrays(gl.POINTS, some.first, some.count)
       }
       gl.depthMask(true)
@@ -785,7 +860,8 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     gl.uniform2i(at.uGrid!, ...grid)
     gl.uniform4f(at.uShore!, lx + left!, lz + top!, model.shore.size[0]!, model.shore.size[1]!)
     gl.uniform4fv(at.uBuoy!, buoys)
-    gl.uniform1f(at.uSand!, shot.sand - settle * 0.16)
+    gl.uniform1fv(at.uPush!, pushes)
+    gl.uniform1f(at.uSand!, sand - settle * 0.16)
     gl.drawArrays(gl.TRIANGLES, 0, grid[0] * grid[1] * 6)
     share(pass.sky)
     gl.drawArrays(gl.TRIANGLES, 0, 3)

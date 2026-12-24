@@ -5,7 +5,7 @@ import sharp from 'sharp'
 
 const site = process.argv[2] ?? 'http://localhost:4321/'
 const root = new URL('../', import.meta.url).pathname
-const browser = await chromium.launch({ channel: 'chrome' })
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 
 /** Shore: how far down the picture the scene ends. Below it is only sand. */
 async function still({ width, height, scheme, shore = 1, css = '' }) {
@@ -20,6 +20,8 @@ async function still({ width, height, scheme, shore = 1, css = '' }) {
   await page.locator('.scene.live').waitFor()
   await page.clock.pauseAt(10_000)
   await page.clock.runFor(6_000) // until everything has arrived
+  await page.evaluate(() => document.querySelector('.motion').click()) // at rest: no bulb flickers and no ring crosses the bay
+  await page.clock.runFor(400)
   const png = await page.screenshot()
   await page.close()
   return sharp(png)
