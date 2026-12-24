@@ -2,7 +2,7 @@
 
 **[jmbugarin.github.io/portfolio](https://jmbugarin.github.io/portfolio/)**
 
-The front page is a small, pale bay that keeps moving. My name floats in the swell as a row of boardwalk signs, in front of the Santa Cruz Boardwalk, a sailboat and Walton Lighthouse on its jetty of concrete jacks. The letters jump out of the water when the page opens, and the rings they leave rock the boat. Every few seconds the bulbs of one letter flicker. The theme button sends the sun down, and the signs, the rides and the lighthouse light up, with a green lamp like the real one.
+The front page is a small, pale bay that keeps moving. My name floats in the swell as a row of boardwalk signs, in front of the Santa Cruz Boardwalk, a sailboat and Walton Lighthouse on its jetty of concrete jacks. The letters come up out of the water together when the page opens. They send one wide ring across the bay, and it rocks the boat. Every few seconds the bulbs of one letter flicker. The theme button sends the sun down, and the signs, the rides and the lighthouse light up, with a green lamp like the real one.
 
 It is a static Astro 7 site. The scene is plain WebGL2 with no 3D library, and Python scripts model everything in Blender.
 
@@ -36,13 +36,13 @@ npm run e2e      # Playwright against the built site, needs Chrome
 
 `art/coast.py` models the letters, the jetty with Walton Lighthouse, the boardwalk, the sailboat and a gull. It works out how much open sky each spot can see and packs everything into one gzipped mesh. `coast.ts` unpacks the mesh in the browser and draws it.
 
-The jetty is a rubble core under a concrete walk, with courses of four-legged jacks piled up its face and round its end, as on the real breakwater. The lighthouse has the real proportions: a tapering white tower with a teal band under the gallery, a green lamp and a bronze cap. The boardwalk follows photographs of the real one: the Casino and its dome, the Giant Dipper with a train that goes round its track, the Ferris wheel, the Double Shot and the Logger's Revenge.
+The jetty is a rubble core under a concrete walk, faced with quarry stone. From the harbour, where the camera is, you see mostly stone, so only a few four-legged jacks sit in it. A heap of them lies on the sea end, and a few more stand behind the crest, where most of the real ones are. A jack is dropped onto the stone below it until its legs touch, and any leg left hanging gets a stone under it, so none float. The lighthouse has the real proportions: a tapering white tower with a teal band under the gallery, a green lamp and a bronze cap. The boardwalk follows photographs of the real one: the Casino and its dome, the Giant Dipper with a train that goes round its track, the Ferris wheel, the Double Shot and the Logger's Revenge.
 
-Every colour in the scene has three values: morning, sunset and night. One number moves all of them, so the theme button can play a short sunset on the way from day to night.
+Every colour in the scene has three values: morning, sunset and night. One number moves all of them, so the theme button can play a short sunset on the way from day to night. The palette starts from the lighthouse's teal: sea-glass sky, water and hills, with the coral signs as the one warm colour by day.
 
 The water is a grid that six long waves push up and down. Twelve shorter waves only bend the light. The letters and the boat ride the same six waves, so they sit in the water. For the reflections, the scene is first drawn upside down at half size.
 
-Each letter is a damped spring. It starts under water and is let go 0.1 s after the letter before it. Whenever its foot crosses the surface it sends a ring over the water. The water shader draws the rings and the boat reads the same formulas on the CPU, so it starts to rock when the first ring reaches it, about three seconds later. About every five seconds one letter's bulbs dip a few times, like a loose bulb. The schedule comes from a hash of the time, so it needs no state and `motion.ts` can be tested without a browser.
+Each letter is a damped spring that starts under water. They are let go 0.035 s apart from left to right, so the name comes up almost as one. Together they send a single ring over the water, shaped like a stadium round the whole row. The water shader draws the ring and the boat reads the same formula on the CPU. The ring's slope pushes the boat like a swing, so it starts to rock a couple of seconds later and settles within ten. About every five seconds one letter's bulbs dip a few times, like a loose bulb. The schedule comes from a hash of the time, so it needs no state and `motion.ts` can be tested without a browser.
 
 The theme choice is saved in `localStorage`, and `applyTheme` points every `prefers-color-scheme` query at it. Without a saved choice the system setting decides, even without JavaScript.
 
