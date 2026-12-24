@@ -393,9 +393,9 @@ def track(x):
 
 
 def sand_and_wall(parts, low, high):
-    profile = [(-2.7, -.2), (-1.9, .1), (-.42, .17)]
-    verts = [(x, y, z) for x in (low, high) for y, z in profile]
-    parts.append(paint(smooth(solid('beach', verts, [(0, 3, 4, 1), (1, 4, 5, 2)]), 60), '#f3e3c3'))
+    profile = [(-2.7, -.2), (-1.9, .1), (-.42, .17), (3.4, .17)]
+    verts = [(x, y, z - drop) for x, drop in ((low, 0), (high, 0), (high + 3, .4)) for y, z in profile]
+    parts.append(paint(smooth(solid('beach', verts, [(k, k + 4, k + 5, k + 1) for k in (0, 1, 2, 4, 5, 6)]), 60), '#f3e3c3'))
     parts.append(box('wall', (high - low, .5, DECK - .12), place((low + high) / 2, -.17, (DECK + .12) / 2), '#7f9fa0', .02))
     parts.append(box('deck', (high - low, 3.8, .1), place((low + high) / 2, 1.5, DECK - .05), '#ece0c6', .02))
     posts = [((x, -.38, DECK), (x, -.38, DECK + .36), .022) for x in np.arange(low + .2, high, .55)]
@@ -572,8 +572,9 @@ def logger(parts, x0):
 
 
 def rise(x, y):
-    """How high the wooded ground behind the Boardwalk stands."""
-    return .45 + (y - 3) * .42 + .35 * fractal(x * .22, y * .22, 5) * min(1, (y - 3) / 2)
+    """How high the wooded ground behind the Boardwalk stands. At the east end it runs down into the water."""
+    end = min(1, (42 - x) / 6)
+    return -.1 + (.55 + (y - 3) * .42 + .35 * fractal(x * .22, y * .22, 5) * min(1, (y - 3) / 2)) * end * end * (3 - 2 * end)
 
 
 def hill(low, high):
@@ -630,7 +631,7 @@ def boardwalk():
     for x in np.arange(0, 41, 2.0):
         for _ in range(2):
             size = rng.uniform(.9, 1.5)
-            at = (x + rng.uniform(-.9, .9), rng.uniform(3.6, 7.5))
+            at = (min(x + rng.uniform(-.9, .9), 41.4 - size * 1.25), rng.uniform(3.6, 7.5))
             parts.append(crown(rng, (*at, rise(*at) + size * .45), size))
     casino(parts, lights)
     aframe(parts, 7.55)
