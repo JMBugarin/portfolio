@@ -65,9 +65,16 @@ def gable(name, x, width, y, depth, z, peak, colour, over=.08):
 
 # The jetty ----------------------------------------------------------------------
 
-AXIS = (Vector((0, 0)), Vector((40, 3.8)))  # from the lighthouse towards the beach, a little away from the viewer
-CONCRETE = rgb('#d0d1cc')
-DAMP, WEED = rgb('#8e9088'), rgb('#7d8c72')
+START, FINISH = Vector((-1.7, -.1615)), Vector((40, 3.8))  # the sea end and the beach end; the lighthouse stands on this line
+SPAN = FINISH - START
+RUN = SPAN.length
+ALONG = SPAN / RUN
+FRONT = Vector((ALONG.y, -ALONG.x))  # towards the viewer
+FRONT_SLOPE, BACK_SLOPE = .78, .72
+DOORWAY = (-1.35, .75)  # no jack's leg may reach in front of the door
+CONCRETE, CORE = rgb('#cdd2ce'), rgb('#56625f')
+DAMP, WEED = rgb('#7a8c8a'), rgb('#6c9082')
+STONES = [rgb(c) for c in ('#9aa6a3', '#a5afab', '#8f9b98', '#a3aca6', '#adb4ae', '#9da59d', '#aaa89d', '#a09f95')]
 LEGS = [Vector(v).normalized() for v in ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1))]
 UP = LEGS[0].rotation_difference(Vector((0, 0, 1))).to_matrix()
 
@@ -78,164 +85,229 @@ def weather(tint, z, rough):
     return mix(tint, WEED, np.clip((.16 + .1 * rough - z) / .16, 0, 1) * .7)
 
 
-def reach(x, y):
-    """How far a spot is from the jetty's middle line, and how far along that line it stands, from 0 to 1."""
-    start, end = AXIS
-    run = end - start
-    p = Vector((x, y))
-    t = max(0, min(1, (p - start).dot(run) / run.dot(run)))
-    return (p - (start + run * t)).length, t
+def frame(x, y):
+    """Where a spot lies against the jetty: how far along it, how far out towards the viewer, and how far from the middle line."""
+    p = Vector((x, y)) - START
+    s, q = p.dot(ALONG), p.dot(FRONT)
+    return s, q, math.hypot(min(0, s) + max(0, s - RUN), q)
 
 
-def walk(t):
-    """Half the width of the concrete walk: broad where the lighthouse stands, narrower along the rest."""
-    return 1.45 + .9 * (1 - min(1, t * 7)) ** 2
+def walk(s):
+    """Half the width of the concrete walk: broad round the lighthouse and the sea end, narrower along the rest."""
+    return 1.45 + .9 * min(1, max(0, 1 - (s - 3.4) / 4.6)) ** 2
 
 
 def mound(x, y):
-    """Height of the rubble core, and whether the spot lies under the walk."""
-    d, t = reach(x, y)
-    w = walk(t)
-    slope = max(0, d - w)
-    return LEDGE - slope * .72 + .1 * min(1, slope / .5) * fractal(x * .8, y * .8, 7), d <= w
+    """Height of the rubble core, and how far the spot lies beyond the edge of the walk."""
+    s, q, d = frame(x, y)
+    slope = max(0, d - walk(s))
+    k = FRONT_SLOPE if q > 0 or s < 0 else BACK_SLOPE
+    return LEDGE - slope * k + .15 * min(1, slope / .5) * fractal(x * 1.1, y * 1.1, 7), slope
 
 
-def core():
-    """The rubble the jetty is made of, under its concrete walk."""
-    xs, ys = np.arange(-8, 44.01, .5), np.arange(-7, 5.01, .5)
-    verts, tints = [], []
-    for x in xs:
-        for y in ys:
-            z, top = mound(x, y)
-            verts.append((x, y, z))
-            rough = fractal(x * 1.9, y * 1.9, 3)
-            tint = CONCRETE * (1 + .04 * rough) if top else mix(rgb('#8b8a83')[None], rgb('#aeaba1')[None], np.array([rough + .5]))[0]
-            tints.append(weather(tint[None], np.array([z]), np.array([rough]))[0])
-    ny = len(ys)
-    faces = [(i * ny + j, (i + 1) * ny + j, (i + 1) * ny + j + 1, i * ny + j + 1) for i in range(len(xs) - 1) for j in range(ny - 1)]
-    tints = np.array(tints)
-    return smooth(paint(solid('core', verts, faces), lambda co, normal: tints), 60)
-
-
-def stone(rng, size, at):
-    """A quarry boulder: a ball flattened by a few breaks, then roughened."""
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2 if max(size) > .3 else 1, radius=1)
-    worn = rng.uniform(.8, 1)  # how sharp its breaks still are
-    cuts = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized(), rng.uniform(.42, .86)) for _ in range(rng.randint(5, 11))]
-    seed = rng.uniform(0, 99)
-    spin = Matrix.Rotation(rng.uniform(0, 6.28), 3, 'Z') @ Matrix.Rotation(rng.uniform(-.6, .6), 3, 'X') @ Matrix.Rotation(rng.uniform(-.6, .6), 3, 'Y')
-    for v in bm.verts:
-        p = v.co.copy()
-        for normal, depth in cuts:
-            over = p.dot(normal) - depth
-            if over > 0:
-                p -= normal * over * worn
-        p *= 1 + .12 * fractal(*(p * 1.6 + Vector((seed, 0, 0)))) + .04 * fractal(*(p * 6 + Vector((0, seed, 0))))
-        v.co = Vector(at) + spin @ Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
-    base = rgb(rng.choice(('#a09d96', '#aba79c', '#94938c', '#a7a8a2', '#9b978d')))
-
-    def tint(co, normal):
-        rough = np.array([fractal(*(p * 3.3), seed) for p in co])
-        return weather(base * (1 + .16 * rough[:, None] + .1 * normal[:, 2:3]), co[:, 2] + .04, rough)
-
-    return paint(smooth(mesh_object('boulder', bm), 26), tint)
-
-
-def jack(bm, rng, at, size, sides=7):
-    """A concrete jack, the kind piled round a jetty: four stubby legs from one middle, each cut flat at its end."""
-    if rng.random() < .22:
-        axis = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized()
-        spin = Matrix.Rotation(rng.uniform(0, 6.28), 3, axis) @ UP
+def limbs(rng, size, tumbled):
+    """The four legs of a jack as a direction, a length, an end radius and a turn. It rests on three legs, or it has tumbled."""
+    if tumbled:
+        spin = Matrix.Rotation(rng.uniform(0, 6.28), 3, Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized()) @ UP
     else:
         lean = rng.uniform(0, 6.28)
         spin = Matrix.Rotation(rng.uniform(0, 6.28), 3, 'Z') @ Matrix.Rotation(abs(rng.gauss(0, .38)), 3, Vector((math.cos(lean), math.sin(lean), 0))) @ UP
-    made = []
+    legs = []
     for leg in LEGS:
-        d = spin @ leg
-        side = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized()
-        other = d.cross(side)
         length = size * rng.uniform(.93, 1.07)
-        end = .345 * length * rng.uniform(.94, 1.06)
-        phase = rng.uniform(0, 6.28)
-        rings = []
-        for s, r in ((.04, .82 * end), (.9, end), (1, .9 * end)):
-            ring = [bm.verts.new(at + d * (s * length) + (side * math.cos(phase + 2 * math.pi * i / sides) + other * math.sin(phase + 2 * math.pi * i / sides)) * r) for i in range(sides)]
-            made += ring
-            rings.append(ring)
-        tip = bm.verts.new(at + d * length)
-        made.append(tip)
-        for a, b in zip(rings, rings[1:]):
-            for i in range(sides):
-                bm.faces.new((a[i], a[(i + 1) % sides], b[(i + 1) % sides], b[i]))
-        for i in range(sides):
-            bm.faces.new((rings[2][i], rings[2][(i + 1) % sides], tip))
-    seed = rng.uniform(0, 99)
-    for v in made:
-        v.co = at + (v.co - at) * (1 + .05 * fractal(*(v.co * 2.1 + Vector((seed, 0, 0)))))
-    return len(made)
+        legs.append((spin @ leg, length, .36 * length * rng.uniform(.94, 1.06), rng.uniform(0, 6.28)))
+    return legs
 
 
-def piles(rng):
-    """Where the jacks lie: three courses up the face of the jetty, and a heap round its end."""
-    start, end = AXIS
-    run = end - start
-    length = run.length
-    along = run / length
-    front = Vector((along.y, -along.x))
+def rim(legs):
+    """Spots along the underside of each leg, from its middle to its tip: where it could touch what lies below."""
     spots = []
-    # How far out from the walk, how high the middle sits, leg length, tone, gap between jacks, and how far along it runs
-    for off, lift, size, tone, gap, until in ((1.95, .42, .74, .84, 1.3, 40), (1.15, .5, .66, .94, 1.0, 26), (.35, .5, .58, 1.04, .95, 13)):
-        s = until
-        while s > 0:
-            w = walk(s / length)
-            p = start + along * s + front * (w + off)
-            spots.append((p + Vector((rng.gauss(0, .16), rng.gauss(0, .16))), lift, size, tone, False))
-            s -= gap * rng.uniform(.85, 1.15)
-        rho = walk(0) + off
-        turn = math.atan2(front.y, front.x)
-        while turn > math.atan2(front.y, front.x) - math.pi:
-            spots.append((start + Vector((math.cos(turn), math.sin(turn))) * rho + Vector((rng.gauss(0, .16), rng.gauss(0, .16))), lift, size, tone, off < 1 and -2.35 < turn < -1.65))
-            turn -= gap * rng.uniform(.85, 1.15) / rho
-    for _ in range(7):  # a heap on the walk beside the tower, where the sea comes over
-        a = rng.uniform(-3.3, -.6)
-        spots.append((start + Vector((math.cos(a), math.sin(a))) * rng.uniform(1.55, 2.2), .62, .55, 1.08, False))
+    for i, (d, length, end, _) in enumerate(legs):
+        flat = math.sqrt(max(0, 1 - d.z * d.z))
+        low = Vector((d.x * d.z, d.y * d.z, d.z * d.z - 1)) * (end / flat) if flat > .02 else Vector()
+        for s in (.4, .7, 1):
+            spots.append((i, s, d * (s * length) + low))
     return spots
 
 
-def jacks(rng):
-    bm = bmesh.new()
-    tones = []
-    for p, lift, size, tone, door in piles(rng):
-        if door:
-            continue  # the door stays clear
-        z = mound(p.x, p.y)[0] + lift
-        tones += [tone * rng.uniform(.95, 1.05)] * jack(bm, rng, Vector((p.x, p.y, z)), size)
-    tones = np.array(tones)
-    seed = 4
+class Rubble:
+    """The jetty's core, its quarry stone and its jacks in one mesh, so that each jack can be dropped onto the pieces already there."""
 
-    def tint(co, normal):
-        rough = np.array([fractal(*(p * 2.6), seed) for p in co])
-        base = CONCRETE * (tones * (1 + .12 * rough) * (1 - .1 * np.clip(-normal[:, 2], 0, 1)))[:, None]
-        return weather(base, co[:, 2], rough)
+    def __init__(self):
+        self.bm = bmesh.new()
+        self.base, self.seed, self.jack = [], [], []  # one colour, noise offset and jack flag per vertex
+        self.tree = None
+        self.hubs = []
 
-    return paint(smooth(mesh_object('jacks', bm), 38), tint)
+    def keep(self, first, base, seed, jack):
+        count = len(self.bm.verts) - first
+        self.base += [base] * count
+        self.seed += [seed] * count
+        self.jack += [jack] * count
+
+    def settle(self):
+        self.tree = BVHTree.FromBMesh(self.bm)
+
+    def under(self, x, y):
+        hit = self.tree.ray_cast(Vector((x, y, 12)), Vector((0, 0, -1)), 30)[0]
+        return hit.z if hit else -3
+
+    def core(self):
+        bm = self.bm
+        xs = np.concatenate([np.arange(-8, 22, .25), np.arange(22, 44.01, .5)])
+        ys = np.concatenate([np.arange(-7, -5, .5), np.arange(-5, 2.01, .25), np.arange(2.5, 5.01, .5)])
+        first = len(bm.verts)
+        for x in xs:
+            for y in ys:
+                z, slope = mound(x, y)
+                bm.verts.new((x, y, z))
+                rough = fractal(x * 1.9, y * 1.9, 3)
+                lip = np.array([np.clip((slope - .3) / .3, 0, 1)])
+                tint = mix(CONCRETE[None] * (1 + .04 * rough), CORE[None] * (1 + .1 * rough), lip)[0]
+                self.base.append(tint)
+                self.seed.append(3)
+                self.jack.append(False)
+        bm.verts.ensure_lookup_table()
+        ny = len(ys)
+        for i in range(len(xs) - 1):
+            for j in range(ny - 1):
+                bm.faces.new([bm.verts[first + k] for k in (i * ny + j, (i + 1) * ny + j, (i + 1) * ny + j + 1, i * ny + j + 1)])
+
+    def stone(self, rng, size, at, up, base):
+        """A quarry boulder: a ball flattened by a few breaks, then roughened, with its thin side along `up`."""
+        bm = self.bm
+        first = len(bm.verts)
+        made = bmesh.ops.create_icosphere(bm, subdivisions=2 if max(size) > .4 else 1, radius=1)['verts']
+        worn = rng.uniform(.9, 1)
+        cuts = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized(), rng.uniform(.45, .85)) for _ in range(rng.randint(7, 13) + (5 if max(size) > .45 else 0))]
+        seed = rng.uniform(0, 99)
+        spin = Vector((0, 0, 1)).rotation_difference(up).to_matrix() @ Matrix.Rotation(rng.uniform(0, 6.28), 3, 'Z')
+        for v in made:
+            p = v.co.copy()
+            for _ in range(2):
+                for normal, depth in cuts:
+                    over = p.dot(normal) - depth
+                    if over > 0:
+                        p -= normal * over * worn
+            p *= 1 + .08 * fractal(*(p * 1.6 + Vector((seed, 0, 0)))) + .03 * fractal(*(p * 6 + Vector((0, seed, 0))))
+            v.co = at + spin @ Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
+        self.keep(first, base * rng.uniform(.93, 1.06), seed, False)
+
+    def riprap(self, rng):
+        """Quarry stone packed over the faces the viewer sees: a row along the crest, then the big stones, then smaller ones in the gaps."""
+        centres, radii = np.empty((0, 3)), np.empty(0)
+        # Smallest and largest stone, tries, and how far from the walk's edge the stones may lie
+        for low, high, tries, band in ((.28, .4, 1800, (-.15, .3)), (.52, .64, 420, (.8, 2.3)), (.34, .5, 2600, (-.2, 2.5)), (.24, .32, 3600, (-.2, 2.5)), (.17, .23, 3600, (-.2, 2.5))):
+            for _ in range(tries):
+                x, y = rng.uniform(-6.8, 17.5), rng.uniform(-5.4, 1.4)
+                s, q, d = frame(x, y)
+                out = Vector((x, y)) - START if s < 0 else FRONT
+                reach = d - walk(s)
+                if q < -.3 or not band[0] < reach < band[1] or s > 19.5 or out.length < 1e-6:
+                    continue
+                out = out.normalized()
+                z = mound(x, y)[0]
+                r = rng.uniform(low, high)
+                size = (r * rng.uniform(1, 1.3), r * rng.uniform(.8, 1), r * rng.uniform(.5, .72)) if rng.random() > .14 else (r * 1.5, r, r * .42)
+                lean = Vector((out.x * FRONT_SLOPE, out.y * FRONT_SLOPE, 1)).normalized() if reach > 0 else Vector((0, 0, 1))
+                at = Vector((x, y, z)) + lean * size[2] * rng.uniform(.1, .4)
+                limit = LEDGE + (-.12 if -1.6 < x < .9 else rng.uniform(.05, .3))
+                if at.z + .8 * max(size) > limit or at.z + .8 * max(size) < .1:
+                    continue
+                if len(radii) and (np.linalg.norm(centres - np.array(at), axis=1) < .66 * (radii + r)).any():
+                    continue
+                centres, radii = np.vstack([centres, np.array(at)]), np.append(radii, r)
+                self.stone(rng, size, at, (lean + Vector((rng.gauss(0, .45), rng.gauss(0, .45), rng.gauss(0, .45)))).normalized(), rng.choice(STONES))
+
+    def jack_at(self, rng, at, legs, tone):
+        """A concrete jack, the kind piled round a jetty: four stubby legs from one middle, each cut flat at its end."""
+        bm, sides = self.bm, 7
+        first = len(bm.verts)
+        for d, length, end, phase in legs:
+            side = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized()
+            other = d.cross(side)
+            rings = []
+            for s, r in ((.04, .82 * end), (.9, end), (1, .9 * end)):
+                rings.append([bm.verts.new(at + d * (s * length) + (side * math.cos(phase + 2 * math.pi * i / sides) + other * math.sin(phase + 2 * math.pi * i / sides)) * r) for i in range(sides)])
+            tip = bm.verts.new(at + d * length)
+            for a, b in zip(rings, rings[1:]):
+                for i in range(sides):
+                    bm.faces.new((a[i], a[(i + 1) % sides], b[(i + 1) % sides], b[i]))
+            for i in range(sides):
+                bm.faces.new((rings[2][i], rings[2][(i + 1) % sides], tip))
+        seed = rng.uniform(0, 99)
+        for v in list(bm.verts)[first:]:
+            v.co = at + (v.co - at) * (1 + .05 * fractal(*(v.co * 2.1 + Vector((seed, 0, 0)))))
+        self.keep(first, CONCRETE * tone, seed, True)
+
+    def lay(self, rng, x, y, size, tumbled=.3, sink=.08, tone=1., wedge=True, roam=.3, ceiling=9.):
+        """Drops a jack at x, y until it rests on what is below. Of several tries, the one with the fewest legs hanging in the air wins, and any gap left under a leg gets a stone."""
+        best = None
+        for k in range(36):
+            px, py = x + rng.gauss(0, roam) * min(1, k / 8), y + rng.gauss(0, roam) * min(1, k / 8)
+            legs = limbs(rng, size, rng.random() < tumbled)
+            spots = rim(legs)
+            z = max(self.under(px + o.x, py + o.y) - o.z for _, _, o in spots) - sink
+            hang = 0
+            for i, (d, _, _, _) in enumerate(legs):
+                if d.z < .25:
+                    tip = [o for j, s, o in spots if j == i and s == 1][0]
+                    hang = max(hang, z + tip.z - self.under(px + tip.x, py + tip.y))
+            crowd = max([0] + [.9 * size - (Vector((px, py, z)) - h).length for h in self.hubs])
+            clear = any(DOORWAY[0] < px + o.x < DOORWAY[1] and py + o.y < -.3 for _, _, o in spots)
+            score = hang + 3 * crowd + 3 * max(0, z - ceiling) + 5 * clear
+            if best is None or score < best[0]:
+                best = score, legs, spots, Vector((px, py, z))
+            if score < .12:
+                break
+        _, legs, spots, at = best
+        if wedge:
+            for i, (d, _, _, _) in enumerate(legs):
+                if d.z > .25:
+                    continue
+                tip = at + [o for j, s, o in spots if j == i and s == 1][0]
+                below = self.under(tip.x, tip.y)
+                if .14 < tip.z - below < .55:
+                    height = tip.z - below + .2
+                    top = height / 2 / .85
+                    wide = max(.28, 1.2 * top)
+                    lean = Vector((rng.gauss(0, .2), rng.gauss(0, .2), 1)).normalized()
+                    self.stone(rng, (wide, wide * .9, top), Vector((tip.x, tip.y, below - .12 + height / 2)), lean, rng.choice(STONES))
+        self.jack_at(rng, at, legs, tone * rng.uniform(.94, 1.04))
+        self.hubs.append(at)
+        self.settle()
+        return at
+
+    def finish(self):
+        base, seed, jack = np.array(self.base), np.array(self.seed), np.array(self.jack)[:, None]
+
+        def tint(co, normal):
+            rough = np.array([fractal(*(p * 2.8 + Vector((s, 0, 0)))) for p, s in zip(co, seed)])[:, None]
+            lit = np.where(jack, 1 + .12 * rough - .1 * np.clip(-normal[:, 2:3], 0, 1), 1 + .16 * rough + .08 * normal[:, 2:3])
+            return weather(base * lit, co[:, 2], rough[:, 0])
+
+        return paint(smooth(mesh_object('land', self.bm), 32), tint)
 
 
 def jetty():
     rng = random.Random(11)
-    parts = [core(), jacks(rng)]
-    for _ in range(26):  # quarry stone at the foot, between the jacks and the water
-        x = rng.uniform(0, 22)
-        w = walk(min(1, max(0, x / AXIS[1].x)))
-        y = AXIS[1].y * x / AXIS[1].x - (w + rng.uniform(2.3, 3.4))
-        size = rng.uniform(.28, .6)
-        parts.append(stone(rng, (size * rng.uniform(1, 1.5), size, size * rng.uniform(.5, .8)), (x, y, size * rng.uniform(-.2, .1))))
-    for a in np.linspace(-2.6, -1.5, 5):  # and round the end
-        size = rng.uniform(.3, .55)
-        rho = walk(0) + rng.uniform(2.1, 2.9)
-        parts.append(stone(rng, (size * 1.3, size, size * .65), (rho * math.cos(a), rho * math.sin(a), size * rng.uniform(-.2, .1))))
-    return parts
+    pile = Rubble()
+    pile.core()
+    pile.riprap(rng)
+    pile.settle()
+    # A few jacks on the face the viewer sees, wedged among the stone
+    for s, off, size in ((4.6, 1.15, .7), (8.2, 1.4, .74), (11.4, 1.1, .68), (15, 1.3, .72)):
+        p = START + ALONG * s + FRONT * (walk(s) + off)
+        pile.lay(rng, p.x, p.y, size, tumbled=.3, sink=.14, tone=.97)
+    # A heap on the end of the ledge, where the sea comes over: a low layer, then a few more on top
+    for x, y, size, height in ((-2.4, -1.9, .78, .55), (-3.6, -1.4, .76, .55), (-3.0, -.4, .74, .55), (-4.1, -.2, .72, .55), (-2.2, .2, .7, .55), (-2.8, -1.2, .74, 1.0), (-3.6, -.7, .72, 1.0), (-3.0, -.9, .7, 1.4)):
+        pile.lay(rng, x, y, size, tumbled=.35, roam=.5, ceiling=LEDGE + height)
+    # And a few behind the crest, whose tops rise over it as they do in the photographs
+    for s, off in ((5.6, .5), (8.9, .7), (11.7, .4), (15.2, .6), (18.5, .5)):
+        p = START + ALONG * s - FRONT * (walk(s) + off)
+        pile.lay(rng, p.x, p.y, .84, tumbled=.3, sink=.05, wedge=False)
+    print('JETTY', len(pile.bm.verts), 'vertices')
+    return pile.finish()
 
 
 # Lighthouse --------------------------------------------------------------------
@@ -904,7 +976,7 @@ def main():
     tower = join('lighthouse', tower)
     for o in (tower, openings):
         o.data.transform(Matrix.Translation((0, 0, LEDGE - .03)))
-    land = join('land', jetty())
+    land = jetty()
     boat, bird = sloop(), gull()
     fair_parts, fair_lights, heights = boardwalk()
     fair = join('boardwalk', fair_parts + [legs()])
