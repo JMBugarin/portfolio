@@ -1,17 +1,12 @@
 ---
 title: Classmap
+category: Mobile and maps
+stat: 87 of 87 classrooms resolved
 order: 3
-tint: ['#dfe8d3', '#3e5049']
-summary: Puts a class schedule on the campus map, with directions to the door nearest each room.
 description: Puts a UC Santa Cruz class schedule on a campus map, with walking and bus directions that end at the door nearest each classroom.
-result:
-  value: 87 of 87
-  label: official classrooms resolve to a building, a room and a position.
-stack: [Flutter, Dart, Swift, TypeScript, React, MapLibre, React Native]
-code: https://github.com/JMBugarin/ucsc-campus-router-v2
-live:
-  label: Open the map
-  url: https://jmbugarin.github.io/ucsc-campus-router-v2/
+techStack: [Flutter, Dart, Swift, TypeScript, React, MapLibre, React Native]
+githubUrl: https://github.com/JMBugarin/ucsc-campus-router-v2
+liveUrl: https://jmbugarin.github.io/ucsc-campus-router-v2/
 problem: A schedule says "Baskin Engr 152" and nothing about where that is. UCSC's campus is steep and wooded, buildings go by abbreviations and nicknames, and the big map apps usually stop at the building name, if they find it at all. For a new student, finding the right room, and the right bus, is a small cost that repeats every day.
 solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The Flutter app keeps the campus data on the phone, so search and schedules work offline with no account. It hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't. A React Native port in TypeScript lives in the same repo."
 results:
@@ -128,13 +123,13 @@ media:
     width: 1600
     height: 900
 ---
-### Decisions
+## Decisions
 
 - **No account.** Campus data ships with the app and schedules stay on the device. The web map calls Classmap Transit for live buses, room feedback and an opt-in usage count, and public map services for tiles and address search. Schedules and walking routes work without Transit.
 - **Hand off navigation on the phone.** The app passes the destination to the system maps app rather than rebuilding turn-by-turn directions. The web map, with no maps app to lean on, routes itself.
 - **Be precise about verification.** A room page says "Not checked on foot yet" unless someone has walked it or UCSC publishes directions to it. A floor is shown only when a published source or a visit confirms it.
 
-### Limits
+## Limits
 
 - The app has been tested in the iOS Simulator, not on a physical phone, and isn't on an app store.
 - Photo import in the app is iOS only. The web map reads photos in the browser.

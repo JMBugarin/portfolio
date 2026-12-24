@@ -1,21 +1,25 @@
 ---
-import '@fontsource-variable/fraunces/soft.css'
-import heading from '@fontsource-variable/fraunces/files/fraunces-latin-soft-normal.woff2?url'
-import '@fontsource-variable/sn-pro/wght.css'
-import text from '@fontsource-variable/sn-pro/files/sn-pro-latin-wght-normal.woff2?url'
-import Contact from '../components/Contact.astro'
+import '@fontsource-variable/ibm-plex-sans/wght.css'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
+import '@fontsource/instrument-serif/400.css'
+import '@fontsource/instrument-serif/400-italic.css'
+import '@fontsource-variable/caveat/wght.css'
+import '@fontsource/gochi-hand/400.css'
+import '../styles/global.css'
 import Nav from '../components/Nav.astro'
+import ResumeViewer from '../components/ResumeViewer.astro'
 import { href } from '../data/site'
-import '../styles/site.css'
 
 interface Props {
   title: string
   description: string
-  /** Colours for the browser's own bars, by day and by night. */
-  bars?: [day: string, night: string]
 }
-const { title, description, bars = ['#f6f3ec', '#1a2230'] } = Astro.props
-const absolute = (path: string) => new URL(path, Astro.site).href
+const { title, description } = Astro.props
+const ogImage = new URL(href('og.jpg'), Astro.site).href
+const canonical = new URL(Astro.url.pathname, Astro.site).href
+const ticksX = Array.from({ length: 10 }, (_, i) => i)
+const ticksY = Array.from({ length: 40 }, (_, i) => i)
 ---
 
 <!doctype html>
@@ -25,54 +29,51 @@ const absolute = (path: string) => new URL(path, Astro.site).href
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content={bars[0]} />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content={bars[1]} />
+    <meta name="theme-color" content="#e9e5dc" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content={absolute(Astro.url.pathname)} />
-    <meta property="og:image" content={absolute(href('og.jpg'))} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The name Joshua Bugarin in marquee letters, afloat in front of the Santa Cruz Boardwalk and a lighthouse" />
+    <meta property="og:image:height" content="627" />
+    <meta property="og:image:alt" content="Joshua Bugarin's portfolio: project photos and notes pinned to a green cutting mat" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="canonical" href={absolute(Astro.url.pathname)} />
+    <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
-    {[heading, text].map((font) => <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />)}
     <script is:inline>
-      // A saved choice beats the system setting, so point every prefers-color-scheme query at it.
-      function applyTheme(choice) {
-        const root = document.documentElement
-        if (choice) root.dataset.theme = choice
-        if (!root.dataset.theme) return
-        for (const el of document.querySelectorAll('[media*="prefers-color-scheme"], [data-media]')) {
-          el.dataset.media ??= el.getAttribute('media')
-          const query = el.dataset.media.includes(root.dataset.theme) ? '(min-width: 0)' : '(max-width: 0)'
-          el.setAttribute('media', el.dataset.media.replace(/\(prefers-color-scheme: \w+\)/, query))
-        }
-      }
-      document.documentElement.classList.add('js')
-      // Everything arrives on a fresh visit or a reload. Back from a project page, it is simply there.
-      {
-        const kind = performance.getEntriesByType('navigation')[0]?.type
-        if (kind === 'reload' || (kind !== 'back_forward' && !document.referrer.startsWith(location.origin))) document.documentElement.classList.add('fresh')
-      }
-      try {
-        applyTheme(localStorage.theme)
-      } catch {}
+      ;(function () {
+        var view
+        try {
+          var asked = new URLSearchParams(location.search).get('view')
+          if (asked === 'list' || asked === 'mat') localStorage.setItem('view', asked)
+          view = localStorage.getItem('view')
+        } catch (e) {}
+        document.documentElement.dataset.view = view === 'list' ? 'list' : 'mat'
+        document.documentElement.classList.add('intro')
+      })()
     </script>
-    <slot name="head" />
+    <noscript><style>.view-toggle { display: none }</style></noscript>
   </head>
   <body>
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip-link" href="#main">Skip to content</a>
     <Nav />
-    <main id="main"><slot /></main>
-    <Contact />
-    <script is:inline>
-      applyTheme()
-    </script>
+    <main id="main" class="drafting-container">
+      <div class="engineering-mat">
+        <div class="ruler ruler-x mat-only" aria-hidden="true">
+          {ticksX.map((i) => <span style={`left:${i * 160}px`}>{i * 5}</span>)}
+        </div>
+        <div class="ruler ruler-y mat-only" aria-hidden="true">
+          {ticksY.map((i) => <span style={`top:${i * 160}px`}>{i * 5}</span>)}
+        </div>
+        <p class="mat-print mat-only" aria-hidden="true">Self-healing cutting mat · 1 sq = 1 cm · A1</p>
+        <slot />
+      </div>
+    </main>
+    <ResumeViewer />
     <script>
-      import '../scripts/site'
+      import '../scripts/mat'
+      import '../scripts/drag'
     </script>
   </body>
 </html>

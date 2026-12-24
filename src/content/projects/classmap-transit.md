@@ -1,17 +1,12 @@
 ---
 title: Classmap Transit
+category: Backend and infrastructure
+stat: 1.65 ms p95 at 100 req/s
 order: 4
-tint: ['#cde4e2', '#32505a']
-summary: "The Go service behind Classmap's live buses. It also says how fresh its data is."
 description: The Go service behind Classmap's live buses. It takes in Santa Cruz METRO's realtime feed, keeps it in PostgreSQL and says how fresh its bus data is.
-result:
-  value: 1.65 ms
-  label: p95 for departures at 100 requests a second, measured inside the same AWS zone.
-stack: [Go, PostgreSQL, Docker, AWS EC2, Caddy, k6, React]
-code: https://github.com/JMBugarin/classmap-transit
-live:
-  label: Classmap web map
-  url: https://jmbugarin.github.io/ucsc-campus-router-v2/
+techStack: [Go, PostgreSQL, Docker, AWS EC2, Caddy, k6, React]
+githubUrl: https://github.com/JMBugarin/classmap-transit
+liveUrl: https://jmbugarin.github.io/ucsc-campus-router-v2/
 problem: Classmap's web map could only show scheduled bus times, and students care about the bus that is actually coming. METRO publishes a live GTFS-Realtime feed, but a feed snapshot can arrive late, twice, out of order or malformed, and a worker that stalls mid-job could publish old data over new. The map also needs an honest answer when predictions are missing, instead of a blank list or a stale time shown as live.
 solution: A Go service polls the feed and accepts each capture, its fetch record and a job in one transaction. Workers claim jobs with leases and fencing tokens, so a worker whose lease expired can't publish. Late, duplicate, conflicting and future-dated snapshots are classified instead of applied, and the live pointer never moves backwards. Every answer about buses says whether its data is fresh, stale or unavailable, and departures fall back to the published schedule when predictions aren't fresh. Replays run into their own namespace with a pinned clock and give the same fingerprint for the same inputs. I deployed it on one EC2 instance on November 17, 2026, then put a Caddy ingress in front that exposes only the routes the web map needs.
 results:
@@ -41,14 +36,14 @@ media:
     width: 1600
     height: 900
 ---
-### Decisions
+## Decisions
 
 - **Correctness in the database.** Acceptance, fencing and publication are transactions with row locks, so a crash or a stalled worker can't leave half a result or publish old data.
 - **Say how fresh the data is.** Bus data is marked fresh, stale or unavailable from the feed's own time, even on a cache hit.
 - **Expose as little as possible.** The API listens on localhost. The public ingress forwards only departures, feed status, vehicles, alerts and two opt-in posts; admin and operator routes need SSH.
 - **Freeze protocols before measuring.** Each benchmark's protocol was committed before its measured runs, and the raw output is in the repo.
 
-### Limits
+## Limits
 
 - One agency and one small server, with no measured uptime, cost or traffic yet.
 - The benchmarks use synthetic data and skip the TLS ingress.

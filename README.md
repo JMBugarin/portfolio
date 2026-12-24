@@ -1,73 +1,55 @@
-# Portfolio
+# Drafting Table Portfolio
 
-**[jmbugarin.github.io/portfolio](https://jmbugarin.github.io/portfolio/)**
+Joshua Bugarin's portfolio as a green self-healing cutting mat: draggable polaroids and sticky notes, index cards for projects, and label-tape contact links. A navbar switch turns it into a plain, high-contrast list.
 
-The front page is a small, pale bay that keeps moving. My name floats in the swell as a row of boardwalk signs, in front of the Santa Cruz Boardwalk, a sailboat and a lighthouse on a sandstone point. The theme button sends the sun down, and the signs, the rides and the lighthouse light up.
+Astro 7 and Tailwind CSS 4. Static output, no framework runtime, about 10 KB of JavaScript.
 
-It is a static Astro 7 site. The scene is plain WebGL2 with no 3D library, and Python scripts model everything in Blender.
-
-## Run it
+## Run and check
 
 ```sh
 npm install
 npm run dev
-npm run build    # type check, then static build
-npm run e2e      # Playwright against the built site, needs Chrome
+npm run build      # astro check + static build
+npm run e2e        # browser checks against the built site on :4331
 ```
 
-## Where things are
+## Structure
 
-| Path | What it holds |
+| File | Responsibility |
 | --- | --- |
-| `src/content/projects/*.md` | One file per project. `src/content.config.ts` has the schema |
-| `src/data/site.ts` | Name, links and toolbox |
-| `src/styles/site.css` | All the styles, with the colours at the top |
-| `src/components/` | The front page scene, the navigation, the project cards and the contact footer |
-| `src/scripts/coast.ts` | The scene: colours, shaders, waves and drawing |
-| `src/scripts/hero.ts` | Starts, pauses and resizes the scene |
-| `src/scripts/site.ts` | The theme button |
-| `src/layouts/Base.astro` | Page head, and the inline script that applies a saved theme before first paint |
-| `public/media/<project>/` | Demo videos and screenshots |
-| `art/` | Blender scripts, their data, and the scripts that make the pictures |
+| `src/content/projects/*.md` | One project per file. Frontmatter: `title`, `description`, `techStack`, `problem`, `solution`, `next` (bullets, can be left out), `media` (videos and screenshots with alt text and size), optional `githubUrl`, `liveUrl`, `category`, `stat`, `order`. The Markdown body holds results, decisions and limits |
+| `src/content.config.ts` | Collection schema |
+| `src/data/site.ts` | Name, bio, links, toolbox, timeline |
+| `src/layouts/Base.astro` | Head, view bootstrap, navbar, mat wrapper, rulers |
+| `src/pages/index.astro` | Hero with polaroids and notes, about, projects, toolbox, contact, title block |
+| `src/pages/projects/[id].astro` | Project sheet: why it was built, demos, interface, results, next steps |
+| `src/components/MediaFigure.astro` | One demo video or screenshot with its caption |
+| `public/media/<project>/` | Demo videos (H.264, faststart, loaded on play) and interface screenshots |
+| `src/components/Avatar.astro` | Line-art self-portrait above the name |
+| `src/components/Polaroid.astro` | Draggable photo linking to a project; images in `src/assets/polaroids/` |
+| `src/styles/global.css` | Tailwind theme, `mat:` / `list:` variants, both views |
+| `src/scripts/mat.ts` | View toggle, scroll-follow tilt origin, cursor parallax, anchor and focus scrolling |
+| `src/scripts/drag.ts` | Drag to move anything with `data-drag` |
 
-## How the scene works
+## Two views, one document
 
-`art/coast.py` models the letters, the point with its lighthouse, the boardwalk, the sailboat and a gull. It works out how much open sky each spot can see and packs everything into one gzipped mesh. `coast.ts` unpacks the mesh in the browser and draws it.
+The markup is written once. With no `data-view` on `<html>` it is the clean list, so the page is readable without JavaScript. An inline head script sets `data-view="mat"` before first paint unless `localStorage.view` is `list`. `?view=list` or `?view=mat` forces and remembers a view, so a link can open straight into the clean list. Polaroids, notes, the avatar and other decoration are `mat-only`.
 
-Every colour in the scene has three values: morning, sunset and night. One number moves all of them, so the theme button can play a short sunset on the way from day to night.
+Tailwind utilities take a `mat:` or `list:` prefix (`mat:grid mat:lg:grid-cols-12`).
 
-The water is a grid that six long waves push up and down. Twelve shorter waves only bend the light. The letters and the boat ride the same six waves, so they sit in the water. For the reflections, the scene is first drawn upside down at half size.
+## The tilt
 
-The theme choice is saved in `localStorage`, and `applyTheme` points every `prefers-color-scheme` query at it. Without a saved choice the system setting decides, even without JavaScript.
+`.drafting-container` holds the perspective, `.engineering-mat` the rotation (12° on X, -1.4° on Z; 6° and -0.8° under 768 px). A tall page tilted once would swing toward the camera as it scrolls, so `mat.ts` moves `perspective-origin` and `transform-origin` to the middle of the viewport on every scroll frame. The mat slides under a fixed camera and native scrolling still works.
 
-A still picture stands in for visitors who prefer reduced motion, have no WebGL2 or run no scripts. Nobody else downloads it. `site.css` sizes its frame so that the whole name fits in any window, and the live scene lines up with that frame. The scene stops when it is off screen or when you press pause, and a slow device gets fewer pixels.
+The browser aims anchor and focus scrolling at the projected box, which is far from the layout box on a tilted plane. In-page links and keyboard focus are scrolled by layout offset instead.
 
-## Change the art
+Every wrapper between the mat and a card needs `transform-style: preserve-3d` (class `lay`), and nothing in that chain can use `overflow`, `filter` or `opacity`, or the lift flattens.
 
-You need Blender 4.5. The script uses Metal. On another GPU, change `compute_device_type` in `art/coast.py`.
+## Dragging
 
-```sh
-blender -b --factory-startup -P art/coast.py
-```
+Anything with `data-drag` can be moved with a mouse or pen. Touch scrolls the page as usual. The pointer delta is divided by the mat's local scale at the item, measured with a probe element, so items stay under the cursor on the tilted plane. The last item dragged stays on top. A drag never fires the polaroid's link; a plain click still opens the project. Positions reset on reload.
 
-It also saves the model to `art/out/coast.blend`, so you can open it in Blender.
+## Deploying under a subpath
 
-The stills and the link preview are screenshots of the live scene. Take them again after you change it:
+Set `SITE` and `BASE` at build time. Links and the résumé go through `href()` in `src/data/site.ts`.
 
-```sh
-npm run build
-npm run preview        # leave this running
-node art/poster.mjs    # in a second terminal
-```
-
-`node art/cards.mjs` makes the pictures on the project cards. Four are crops of the screenshots in `public/media`. The Pacer chart and the Parity terminal are drawn from real output.
-
-`art/terrain.py` downloads the elevation data again. You only need it to move the viewpoint.
-
-## Deploy
-
-A push to `main` builds the site and publishes it to GitHub Pages. The workflow sets `SITE` and `BASE`, and `href()` in `src/data/site.ts` adds the base path to every link.
-
-## Data
-
-The mountains come from USGS 3DEP elevation data through [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/).

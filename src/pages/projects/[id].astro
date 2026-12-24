@@ -1,108 +1,131 @@
 ---
 import { getCollection, render } from 'astro:content'
-import Cards from '../../components/Cards.astro'
 import MediaFigure from '../../components/MediaFigure.astro'
 import { href, site } from '../../data/site'
 import Base from '../../layouts/Base.astro'
 
 export async function getStaticPaths() {
-  const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order)
-  return projects.map((project, i) => ({ params: { id: project.id }, props: { project, total: projects.length, others: [...projects, ...projects].slice(i + 1, i + 4) } }))
+  const projects = await getCollection('projects')
+  return projects.map((project) => ({ params: { id: project.id }, props: { project } }))
 }
 
-const { project, total, others } = Astro.props
-const { title, tint, description, stack, code, live, result, problem, solution, results, struggles, next, media } = project.data
+const { project } = Astro.props
+const { title, description, techStack, githubUrl, liveUrl, category, stat, problem, solution, next, results, struggles, media, mediaNote } = project.data
 const { Content } = await render(project)
-const inGroup = (group: string) => media.filter((item) => item.group === group)
-const demos = inGroup('demo')
-const screens = inGroup('interface').sort((a, b) => a.width / a.height - b.width / b.height)
-const figures = inGroup('results')
+const demos = media.filter((m) => m.group === 'demo')
+const screens = media.filter((m) => m.group === 'interface')
+const resultFigs = media.filter((m) => m.group === 'results')
+const tilts = [-0.8, 0.6, -0.4, 0.9, -0.6, 0.5]
 ---
 
-<Base title={`${title} · ${site.name}`} description={description} bars={tint}>
-  <article class="project" style={`--tint: light-dark(${tint.join()})`}>
-    <header>
-      <div class="wrap">
-        <h1>{title}</h1>
-        <p class="lead">{description}</p>
-        <p class="result">{result.value} {result.label}</p>
-        <ul class="actions">
-          <li><a class="button" href={code}>Code on GitHub</a></li>
-          {live && <li><a class="button quiet" href={live.url}>{live.label}</a></li>}
-        </ul>
-      </div>
-    </header>
+<Base title={`${title} · ${site.name}`} description={description}>
+  <article class="lay">
+    <p class="back"><a href={href('#projects')}><span aria-hidden="true">←</span> All projects</a></p>
+    <div class="tech-sheet">
+      <span class="tape mat-only" aria-hidden="true"></span>
+      {category && <p class="card-fig">{category}</p>}
+      <h1 class="card-title">{title}</h1>
+      <p class="card-desc">{description}</p>
+      {stat && <p class="stamp">{stat}</p>}
+      <ul class="chips" aria-label="Tech stack">
+        {techStack.map((tech) => <li>{tech}</li>)}
+      </ul>
+      <p class="card-links">
+        {githubUrl && <a href={githubUrl}>Source <span aria-hidden="true">↗</span></a>}
+        {liveUrl && <a href={liveUrl}>Live <span aria-hidden="true">↗</span></a>}
+      </p>
 
-    {
-      demos.length > 0 && (
-        <section class="wrap" aria-labelledby="demo">
-          <h2 id="demo">{demos.length > 1 ? 'Demos' : 'Demo'}</h2>
-          <div class="shots">{demos.map((item) => <MediaFigure item={item} />)}</div>
-        </section>
-      )
-    }
+      <section class="sheet-section" aria-labelledby="why-title">
+        <h2 id="why-title">Why I built it</h2>
+        <div class="why">
+          <div>
+            <h3>The problem</h3>
+            <p>{problem}</p>
+          </div>
+          <div>
+            <h3>How it fixes it</h3>
+            <p>{solution}</p>
+          </div>
+        </div>
+      </section>
 
-    <section class="wrap split" aria-labelledby="results">
-      <h2 id="results">Results</h2>
-      <ul class="dots">{results.map((item) => <li>{item}</li>)}</ul>
-      {figures.length > 0 && <div class="shots">{figures.map((item) => <MediaFigure item={item} />)}</div>}
-    </section>
+      {
+        demos.length > 0 && (
+          <section class="sheet-section" aria-labelledby="demo-title">
+            <h2 id="demo-title">{demos.length > 1 ? 'Demos' : 'Demo'}</h2>
+            <div class="shots shots-wide">
+              {demos.map((item, i) => <MediaFigure item={item} tilt={tilts[i % tilts.length]} />)}
+            </div>
+          </section>
+        )
+      }
 
-    <section class="wrap split" aria-labelledby="why">
-      <h2 id="why">Why I built it</h2>
-      <div class="prose">
-        <h3>The problem</h3>
-        <p>{problem}</p>
-        <h3>What it does</h3>
-        <p>{solution}</p>
-        <p class="soft">Built with {stack.join(', ')}.</p>
-      </div>
-    </section>
+      {
+        screens.length > 0 && (
+          <section class="sheet-section" aria-labelledby="ui-title">
+            <h2 id="ui-title">Interface</h2>
+            {screens.some((m) => m.height > m.width) && (
+              <div class="shots shots-tall">
+                {screens.filter((m) => m.height > m.width).map((item, i) => <MediaFigure item={item} tilt={tilts[(i + 2) % tilts.length]} />)}
+              </div>
+            )}
+            {screens.some((m) => m.height <= m.width) && (
+              <div class="shots shots-wide">
+                {screens.filter((m) => m.height <= m.width).map((item, i) => <MediaFigure item={item} tilt={tilts[(i + 1) % tilts.length]} />)}
+              </div>
+            )}
+          </section>
+        )
+      }
 
-    {
-      screens.length > 0 && (
-        <section class="wrap" aria-labelledby="screens">
-          <h2 id="screens">Screens</h2>
-          <div class="shots">{screens.map((item) => <MediaFigure item={item} />)}</div>
-        </section>
-      )
-    }
+      {mediaNote && media.length === 0 && <p class="media-note">{mediaNote}</p>}
 
-    <section class="wrap more" aria-label="More detail">
+      {
+        (results.length > 0 || resultFigs.length > 0) && (
+          <section class="sheet-section results" aria-labelledby="results-title">
+            <h2 id="results-title">Results</h2>
+            {results.length > 0 && (
+              <ul>
+                {results.map((item) => <li>{item}</li>)}
+              </ul>
+            )}
+            {resultFigs.length > 0 && (
+              <div class="shots shots-wide">
+                {resultFigs.map((item, i) => <MediaFigure item={item} tilt={tilts[(i + 3) % tilts.length]} />)}
+              </div>
+            )}
+          </section>
+        )
+      }
+
+      <div class="prose"><Content /></div>
+
       {
         struggles.length > 0 && (
-          <details>
-            <summary><h2>What went wrong and how I fixed it</h2></summary>
+          <section class="sheet-section struggles" aria-labelledby="struggles-title">
+            <h2 id="struggles-title">Where I struggled</h2>
             <ol>
-              {struggles.map(({ issue, fix }) => (
+              {struggles.map((item) => (
                 <li>
-                  <p>{issue}</p>
-                  <p class="soft">{fix}</p>
+                  <p class="issue">{item.issue}</p>
+                  <p class="fix"><b>How I fixed it.</b> {item.fix}</p>
                 </li>
               ))}
             </ol>
-          </details>
+          </section>
         )
       }
-      <details>
-        <summary><h2>Decisions and limits</h2></summary>
-        <div class="dots"><Content /></div>
-      </details>
+
       {
         next.length > 0 && (
-          <details>
-            <summary><h2>What's next</h2></summary>
-            <ul class="dots">{next.map((item) => <li>{item}</li>)}</ul>
-          </details>
+          <section class="sheet-section next" aria-labelledby="next-title">
+            <h2 id="next-title">Where it goes next</h2>
+            <ul>
+              {next.map((item) => <li>{item}</li>)}
+            </ul>
+          </section>
         )
       }
-    </section>
-
+    </div>
   </article>
-
-  <section class="wrap onward" aria-labelledby="others">
-    <h2 id="others">More projects</h2>
-    <a href={href('#projects')}>See all {total}</a>
-    <Cards projects={others} />
-  </section>
 </Base>

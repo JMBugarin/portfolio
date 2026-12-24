@@ -6,8 +6,6 @@ const port = new URL(baseURL).port || '4331'
 export default defineConfig({
   testDir: 'e2e',
   timeout: 30_000,
-  fullyParallel: true,
-  workers: 4,
   use: {
     baseURL,
     channel: 'chrome',
