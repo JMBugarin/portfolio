@@ -1,6 +1,6 @@
 /*
  * The motion of the scene that needs no graphics card: the name coming out of the sea, the one ripple it sends over the water,
- * and a loose bulb flickering. The water shader draws the same swell with the same constants.
+ * the sloop's drift, and a loose bulb flickering. The water shader draws the same swell with the same constants.
  * Distances are in letter heights, times in seconds.
  */
 
@@ -94,6 +94,15 @@ export function rock(x: number, z: number, since: number, rows: readonly Row[]) 
     pitch += dx * response
   }
   return { heel: heel * ROCK.gain, pitch: pitch * ROCK.gain }
+}
+
+/** How fast the sloop drifts to the right, in letter heights a second. */
+export const DRIFT = 0.13
+
+/** Where the sloop is `time` seconds in, if it started at `start`. It goes right, out of the picture and back in on the left. `span` is how far from the middle the picture reaches. */
+export function drift(start: number, time: number, span: number) {
+  const around = span * 2
+  return ((((start + time * DRIFT + span) % around) + around) % around) - span
 }
 
 // A loose bulb ----------------------------------------------------------------------

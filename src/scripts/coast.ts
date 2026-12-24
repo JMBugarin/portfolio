@@ -1,6 +1,6 @@
 import meshUrl from '../assets/coast.bin?url'
 import model from '../data/coast.json'
-import { brightness, CROSS, flicker, pop, release, rock, splash, surface, WAVE, type Row } from './motion'
+import { brightness, CROSS, drift, flicker, pop, release, rock, splash, surface, WAVE, type Row } from './motion'
 
 /*
  * The front page scene: my name as boardwalk signs afloat in Monterey Bay, Walton Lighthouse on its jetty of concrete jacks,
@@ -414,6 +414,7 @@ interface Shot {
   boardwalk: { x: number; z: number; scale: number }
   sun: [side: number, up: number]
   moon: [side: number, up: number]
+  /** Where the sloop would be when the clock reads zero. It drifts to the right from there. */
   boat: { x: number; z: number; scale: number }
   /** How strong the ripple from the name is. */
   ripple: number
@@ -428,7 +429,7 @@ const shots = {
     boardwalk: { x: -17.7, z: -52, scale: 0.85 },
     sun: [0.055, 0.082],
     moon: [0.175, 0.175],
-    boat: { x: 0.6, z: -17, scale: 1.4 },
+    boat: { x: -4.6, z: -28, scale: 1.7 },
     ripple: 0.8,
   },
   tall: {
@@ -442,7 +443,7 @@ const shots = {
     boardwalk: { x: -12, z: -62, scale: 0.75 },
     sun: [-0.02, 0.064],
     moon: [-0.1, 0.082],
-    boat: { x: -3.5, z: -17, scale: 1.1 },
+    boat: { x: -7.6, z: -30, scale: 1.55 },
     ripple: 0.35,
   },
 } satisfies Record<string, Shot>
@@ -619,7 +620,7 @@ const steady: [number, number, number] = [1, 1, 1]
 const [warm, green, warmGlass, greenGlass] = [[1, 0.74, 0.42], [0.5, 1, 0.8], [1, 0.96, 0.84], [0.85, 1, 0.93]].map((color) => new Float32Array(color))
 
 /** Where everything is at a moment. The scene arrives over the first few seconds. */
-function arrange(shot: Shot, time: number, since: number, night: number) {
+function arrange(shot: Shot, time: number, since: number, night: number, across: number) {
   const things: Thing[] = []
   const [lx, lz] = shot.lighthouse
   const after = (start: number, length: number) => 1 - (1 - clamp((since - start) / length)) ** 3
@@ -695,18 +696,20 @@ function arrange(shot: Shot, time: number, since: number, night: number) {
     })
   }
 
-  // The sloop rides at anchor. The ripple reaches it a few seconds after the name comes out, and it rocks.
+  // The sloop drifts right, out of the picture and back in on the left. The swell reaches it a few seconds after the name comes out.
+  // It comes from the viewer, so a real hull would roll toward and away from us. Most of the rock is drawn as a sway in the picture instead.
   const { x, z, scale } = shot.boat
-  const bx = x + 1.2 * Math.sin(time * 0.04)
+  const span = across * (shot.eye[1] + 1 - z) + 1.5 * scale // the pointer can move the view a little to each side
+  const bx = drift(x, time, span)
   const long = swell(bx, z, time)
   const wash = surface(bx, z, since, ripples)
-  const lean = rock(bx, z, since, ripples)
+  const lean = rock(bx, z, since, ripples.map((row) => ({ ...row, size: WAVE.size })))
   things.push({
     part: 'sloop',
     at: [bx, long.y + wash.y, z],
     scale,
     level: long.y + wash.y,
-    turn: turn(long.dz * 0.6 + lean.heel, 0.35 + 0.12 * Math.sin(time * 0.04 + 1), long.dx * 0.6 + lean.pitch - 0.02),
+    turn: turn(long.dz * 0.6 + lean.heel * 0.4, 0.35 + 0.12 * Math.sin(time * 0.04 + 1), long.dx * 0.6 + lean.pitch + lean.heel - 0.02),
   })
 
   // Gulls wheel around the lighthouse. They glide, then beat their wings for a moment.
@@ -797,7 +800,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     const wave = new Float32Array(waves.flatMap(({ x, z, speed, phase }) => [x, z, (phase - speed * time) % (2 * Math.PI), 0]))
     const heights = new Float32Array(waves.map(({ height }) => height))
     const tone = tonesAt(night)
-    const { things, buoys, pushes, rows, pulses } = arrange(shot, time, since, night)
+    const { things, buoys, pushes, rows, pulses } = arrange(shot, time, since, night, lens[0])
     const nightfall = clamp(night * 1.6 - 0.6)
 
     const share = ({ program, at }: Pass, pixel = lens[3]) => {

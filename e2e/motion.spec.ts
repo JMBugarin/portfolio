@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { brightness, CROSS, flicker, POP, pop, release, ring, rock, ROCK, splash, surface, WAVE, type Row } from '../src/scripts/motion'
+import { brightness, CROSS, drift, DRIFT, flicker, POP, pop, release, ring, rock, ROCK, splash, surface, WAVE, type Row } from '../src/scripts/motion'
 
 const LETTERS = 13
 const HOUR = 3600
@@ -145,6 +145,34 @@ test.describe('the ripple', () => {
         }
       }
     }
+  })
+})
+
+test.describe('the sloop', () => {
+  test('drifts right at a steady pace', () => {
+    expect(drift(-4, 0, 30)).toBeCloseTo(-4)
+    expect(drift(-4, 10, 30) - drift(-4, 0, 30)).toBeCloseTo(10 * DRIFT)
+    expect(drift(-4, 100, 30) - drift(-4, 90, 30)).toBeCloseTo(10 * DRIFT)
+    expect(DRIFT).toBeGreaterThan(0.05)
+    expect(DRIFT).toBeLessThan(0.3)
+  })
+
+  test('goes out of the picture on the right and comes back in on the left', () => {
+    const span = 20
+    let wraps = 0
+    let before = drift(0, 0, span)
+    for (let time = 0.5; time < (4 * span) / DRIFT; time += 0.5) {
+      const now = drift(0, time, span)
+      expect(now).toBeGreaterThanOrEqual(-span)
+      expect(now).toBeLessThan(span)
+      if (now < before) {
+        wraps++
+        expect(before).toBeGreaterThan(span - 1)
+        expect(now).toBeLessThan(-span + 1)
+      }
+      before = now
+    }
+    expect(wraps).toBe(2)
   })
 })
 
