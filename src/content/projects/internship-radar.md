@@ -9,6 +9,7 @@ githubUrl: https://github.com/JMBugarin/internship-radar-template
 problem: The public lists that track internships are long. On December 9, 2026, the two this reads held 22,907 rows between them, and about two thirds were already closed or hidden. The rest mixed in other countries, other years and other kinds of work, and the same job could appear on both.
 solution: The radar fetches both lists on a schedule and keeps open US software roles for 2027, plus listings that give no year. It merges the duplicates and ranks what is left against a résumé profile. Each card says why it matched and what to check, such as a graduation window the listing never mentions. With alerts turned on, a strong new match goes to your phone. The profile stays in the host's encrypted settings and never goes in the repository.
 results:
+  - "29 scans a day, from 8:00 AM to 9:45 PM Pacific, on two free plans."
   - "Runs on Vercel's Hobby plan and one free Upstash database. A scheduled scan takes a mean of 67 Redis commands when neither list has changed, and the store enforces the budget."
   - "The role filter is tested against 336 real job titles from both lists, each reviewed by hand."
   - "Fetches are conditional, so an unchanged 13.5 MB list comes back as an empty 304."
