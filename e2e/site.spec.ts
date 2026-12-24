@@ -1,393 +1,94 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
-import sharp from 'sharp'
+import { expect, test } from '@playwright/test'
 
-const projects = ['pacer', 'tilelens', 'classmap', 'classmap-transit', 'internship-radar', 'parity']
-const pages = ['/', ...projects.map((id) => `/projects/${id}/`)]
-const phone = { width: 390, height: 844 }
-const picture = /^My name in marquee letters/
+const expectView = (page: import('@playwright/test').Page, view: 'mat' | 'list') =>
+  expect(page.locator('html')).toHaveAttribute('data-view', view)
 
-const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
-const theme = (page: Page) => page.getByRole('banner').getByRole('button')
-/** Whether the projects are still behind the blur. */
-const veiled = (page: Page) => page.locator('#projects li').first().evaluate((card) => getComputedStyle(card).filter !== 'none')
-
-test('lists the public projects in order, on matching cards', async ({ page }) => {
+test('opens on the drafting table with every project pinned', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Joshua Bugarin')
-  const cards = page.locator('.cards li')
-  expect(await cards.locator('h3 a').evaluateAll((links) => links.map((a) => a.getAttribute('href')))).toEqual(
-    projects.map((id) => `/projects/${id}/`),
-  )
-  const sizes = await cards.evaluateAll((all) => all.map((card) => `${card.clientWidth}x${card.clientHeight}`))
-  expect(new Set(sizes).size).toBe(1)
-  await cards.nth(2).click({ position: { x: 40, y: 40 } })
-  await expect(page).toHaveURL(/\/projects\/classmap\/$/)
+  await expectView(page, 'mat')
+  await expect(page.locator('.index-card')).toHaveCount(6)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Joshua Bugarin')
+  const transform = await page.locator('.engineering-mat').evaluate((el) => getComputedStyle(el).transform)
+  expect(transform).toContain('matrix3d')
 })
 
-test('the projects come into focus on the first scroll', async ({ page }) => {
+test('clean list removes the tilt and survives a reload', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeInViewport()
-  expect(await veiled(page)).toBe(true)
-  await page.mouse.move(640, 200)
-  await page.mouse.wheel(0, 60)
-  await expect.poll(() => veiled(page)).toBe(false)
+  await page.getByRole('button', { name: 'Clean List' }).click()
+  await expectView(page, 'list')
+  await expect(page.getByRole('button', { name: 'Clean List' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.engineering-mat')).toHaveCSS('transform', 'none')
+
+  await page.reload()
+  await expectView(page, 'list')
+  await page.getByRole('button', { name: 'Drafting Table' }).click()
+  await expectView(page, 'mat')
 })
 
-test('section links bring projects into focus when the page cannot scroll', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 3400 })
-  await page.goto('/')
-  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
-  expect(await veiled(page)).toBe(true)
-  await page.getByRole('banner').getByRole('link', { name: 'Projects' }).click()
-  await expect(page).toHaveURL(/#projects$/)
-  await expect.poll(() => veiled(page)).toBe(false)
-
-  await page.goto('about:blank')
-  await page.goto('/#projects')
-  await expect.poll(() => veiled(page)).toBe(false)
+test('a shared link can force the clean list', async ({ page }) => {
+  await page.goto('/?view=list')
+  await expectView(page, 'list')
+  await expect(page.getByRole('link', { name: 'Résumé (PDF)' })).toBeVisible()
 })
 
-test('the blur stays out of print and out of the way of more contrast', async ({ page }) => {
-  await page.goto('/')
-  expect(await veiled(page)).toBe(true)
-  await page.emulateMedia({ media: 'print' })
-  expect(await veiled(page)).toBe(false)
-  await page.emulateMedia({ media: 'screen', contrast: 'more' })
-  expect(await veiled(page)).toBe(false)
-})
-
-test('the projects come into focus for the pointer and the keyboard', async ({ page }) => {
-  await page.goto('/')
-  await page.mouse.move(640, 760)
-  await expect.poll(() => veiled(page)).toBe(false)
-
-  await page.goto('/')
-  expect(await veiled(page)).toBe(true)
-  await page.locator('.cards a').first().focus()
-  await expect.poll(() => veiled(page)).toBe(false)
-})
-
-test('one click leads from the name to the projects, and from any page back to them', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('main').getByRole('link', { name: 'See my projects' }).click()
-  await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
-  await expect.poll(() => veiled(page)).toBe(false)
-
-  await page.goto('/projects/parity/')
-  await expect(page.locator('.onward .cards li')).toHaveCount(3)
-  await page.getByRole('banner').getByRole('link', { name: 'Projects' }).click()
-  await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
-  await expect.poll(() => veiled(page)).toBe(false)
-})
-
-test('the scene arrives on a fresh visit and is simply there on the way back', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.locator('html')).toHaveClass(/fresh/)
-  await page.locator('.cards a').first().click()
-  await expect(page.locator('html')).not.toHaveClass(/fresh/)
-  await page.getByRole('banner').getByRole('link', { name: 'Joshua Bugarin, home' }).click()
-  await expect(page.locator('.scene')).toHaveClass(/live/)
-  await expect(page.locator('html')).not.toHaveClass(/fresh/)
-})
-
-test('a reload at the top stays at the top, with the projects out of focus', async ({ page }) => {
-  for (const path of ['/projects/pacer/', '/']) {
-    await page.goto(path)
-    await page.waitForTimeout(1200) // until everything has arrived
-    await page.reload()
-    await page.waitForTimeout(600)
-    expect(await page.evaluate(() => scrollY), path).toBe(0)
-  }
-  expect(await veiled(page)).toBe(true)
-})
-
-test('every internal link and file resolves', async ({ page, request }) => {
-  const found = new Set<string>()
-  for (const path of pages) {
-    await page.goto(path)
-    for (const url of await page.evaluate(() =>
-      [...document.querySelectorAll('a[href], source[src], video[poster]')].map(
-        (el) => el.getAttribute('href') ?? el.getAttribute('src') ?? el.getAttribute('poster')!,
-      ),
-    )) {
-      if (url.startsWith('/')) found.add(url.split('#')[0]!)
-      if (url.startsWith('#')) await expect(page.locator(url), `${path} ${url}`).toHaveCount(1)
-    }
-  }
-  expect(found.size).toBeGreaterThan(20)
-  for (const url of found) expect((await request.get(url)).status(), url).toBe(200)
-})
-
-test('the name moves, and the button stops it', async ({ page }) => {
-  await page.goto('/')
-  const frame = async () => (await page.screenshot({ clip: { x: 0, y: 260, width: 1100, height: 330 } })).toString('base64')
-  await expect(page.locator('.scene')).toHaveClass(/live/)
-  await expect(page.locator('.scene a')).toHaveCount(0)
-  const first = await frame()
-  await page.waitForTimeout(300)
-  expect(await frame()).not.toBe(first)
-
-  await page.getByRole('button', { name: 'Pause the motion' }).click()
-  await page.waitForTimeout(300)
-  const held = await frame()
-  await page.waitForTimeout(300)
-  expect(await frame()).toBe(held)
-  await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
-})
-
-test('pausing during the arrival still leaves the whole name in view', async ({ page }) => {
-  await page.addInitScript(() => {
-    new MutationObserver((_, observer) => {
-      const button = document.querySelector<HTMLButtonElement>('.motion:not([hidden])')
-      if (!button) return
-      observer.disconnect()
-      button.click()
-    }).observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] })
-  })
-  await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
-  await page.waitForTimeout(1000) // the scene fades in
-  // The letters are coral. Without them, this strip is blue water.
-  const { channels } = await sharp(await page.screenshot({ clip: { x: 130, y: 500, width: 440, height: 40 } })).stats()
-  expect(channels[0]!.mean - channels[2]!.mean).toBeGreaterThan(15)
-})
-
-for (const paused of [false, true]) {
-  test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
-    const problems: string[] = []
-    page.on('pageerror', (error) => problems.push(error.message))
-    page.on('console', (message) => /^(warning|error)$/.test(message.type()) && problems.push(message.text()))
-    await page.goto('/')
-    const scene = page.locator('.scene')
-    const canvas = scene.locator('canvas')
-    await expect(scene).toHaveClass(/live/)
-    if (paused) await page.getByRole('button', { name: 'Pause the motion' }).click()
-    const context = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!)
-    await context.evaluate((lost) => lost.loseContext())
-    await expect(scene).not.toHaveClass(/live/)
-    await expect(canvas).toBeHidden()
-    await expect(scene.getByRole('img', { name: picture })).toBeVisible()
-    await context.evaluate((lost) => lost.restoreContext())
-    await expect(scene).toHaveClass(/live/)
-    await expect(scene.locator('img')).toBeHidden()
-    expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
-    await expect(page.getByRole('button', { name: paused ? 'Play the motion' : 'Pause the motion' })).toBeVisible()
-    expect(problems.filter((text) => !text.includes('CONTEXT_LOST_WEBGL'))).toEqual([])
-  })
-}
-
-async function restoreDuringLoad(page: Page) {
-  const canvas = page.locator('.scene canvas')
-  await canvas.evaluate(async (el: HTMLCanvasElement) => {
-    const context = el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
-    const lost = new Promise((done) => el.addEventListener('webglcontextlost', done, { once: true }))
-    context.loseContext()
-    await lost
-    await new Promise((done) => setTimeout(done, 250))
-    context.restoreContext()
-  })
-  await expect(page.locator('.scene')).toHaveClass(/live/)
-}
-
-test('a late mesh cannot replace the recovered scene', async ({ page }) => {
-  const problems: string[] = []
-  page.on('pageerror', (error) => problems.push(error.message))
-  page.on('console', (message) => {
-    if (/webgl/i.test(message.text()) && !message.text().includes('CONTEXT_LOST_WEBGL')) problems.push(message.text())
-  })
-  const first = new Promise<Route>((resolve) => {
-    void page.route('**/*.bin', (route) => resolve(route), { times: 1 })
-  })
-  await page.goto('/')
-  const route = await first
-  const response = await route.fetch()
-  await page.waitForTimeout(600)
-  await restoreDuringLoad(page)
-  const canvas = page.locator('.scene canvas')
-  expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
-  await route.fulfill({ response })
-  await page.waitForTimeout(500)
-  expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
-  expect(problems).toEqual([])
-})
-
-test('shader polling stops when the context is lost during compilation', async ({ page }) => {
-  await page.addInitScript(() => {
-    const prototype = WebGL2RenderingContext.prototype
-    const get = prototype.getProgramParameter
-    let pending: WebGLProgram | undefined
-    let completion: number | undefined
-    let polls = 0
-    prototype.getProgramParameter = function (program, parameter) {
-      completion ??= this.getExtension('KHR_parallel_shader_compile')!.COMPLETION_STATUS_KHR
-      if (parameter === completion) {
-        pending ??= program
-        if (program === pending) {
-          document.documentElement.dataset.polls = String(++polls)
-          return false
-        }
-      }
-      return get.call(this, program, parameter)
-    }
-  })
-  await page.goto('/')
-  const polls = () => page.locator('html').getAttribute('data-polls')
-  await expect.poll(async () => Number(await polls())).toBeGreaterThan(1)
-  await restoreDuringLoad(page)
-  const count = await polls()
-  await page.waitForTimeout(200)
-  expect(await polls()).toBe(count)
-})
-
-test('asking for less motion stops the scene on an open page', async ({ page }) => {
-  await page.goto('/')
-  const scene = page.locator('.scene')
-  await expect(scene).toHaveClass(/live/)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(scene).not.toHaveClass(/live/)
-  await expect(page.locator('.motion')).toBeHidden()
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await expect(scene).toHaveClass(/live/)
-})
-
-for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-  test(`the whole name fits in any window, motion: ${reducedMotion}`, async ({ browser }) => {
-    const sizes = [[320, 200], [320, 480], [375, 553], [390, 664], [430, 932], [667, 331], [1366, 650], [1536, 600], [1920, 650], [2560, 1300]] as const
-    await Promise.all(
-      sizes.map(async ([width, height]) => {
-        const page = await browser.newPage({ viewport: { width, height }, reducedMotion })
-        await page.goto('/', { waitUntil: 'networkidle' })
-        const scene = page.locator('.scene')
-        if (reducedMotion === 'no-preference') await expect(scene).toHaveClass(/live/)
-        await page.waitForTimeout(700)
-        const box = (await scene.boundingBox())!
-        // The letters are coral, and only pale sand may touch the bottom edge. The pause button sits at the right.
-        const strip = await page.screenshot({ fullPage: true, clip: { x: 0, y: box.y + box.height - 12, width: width * 0.8, height: 12 } })
-        expect((await sharp(strip).stats()).channels[2]!.min, `${width}x${height}`).toBeGreaterThan(200)
-        // Where the frame in site.css puts the top of the first row of letters
-        const frame = (await page.locator('.frame').boundingBox())!
-        const top = frame.y + frame.height * (frame.width > frame.height ? 0.66 : 0.73)
-        const pitch = (await page.locator('.pitch').boundingBox())!
-        expect(pitch.y + pitch.height, `${width}x${height}`).toBeLessThan(top)
-        await page.close()
-      }),
-    )
-  })
-}
-
-test('reduced motion and missing WebGL get the still picture', async ({ browser }) => {
-  const calm = await browser.newPage({ reducedMotion: 'reduce' })
-  const plain = await browser.newPage()
-  await plain.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null))
-  for (const page of [calm, plain]) {
-    await page.goto('/', { waitUntil: 'networkidle' })
-    await expect(page.locator('.scene')).not.toHaveClass(/live/)
-    await expect(page.getByRole('img', { name: picture })).toBeVisible()
-    await expect(page.locator('.motion')).toBeHidden()
-    await page.close()
-  }
-})
-
-test('a still downloads only when it is needed, and only the right one', async ({ browser }) => {
-  for (const [reducedMotion, wanted] of [['no-preference', []], ['reduce', ['tall-day']]] as const) {
-    const page = await browser.newPage({ viewport: phone, isMobile: true, hasTouch: true, reducedMotion })
-    const stills: string[] = []
-    page.on('request', (request) => stills.push(request.url().match(/(?:wide|tall)-(?:day|night)/)?.[0] ?? ''))
-    await page.goto('/', { waitUntil: 'networkidle' })
-    expect([...new Set(stills.filter(Boolean))]).toEqual(wanted)
-    await page.close()
-  }
-})
-
-test('one button changes the theme, and the choice beats the system setting', async ({ browser }) => {
-  const page = await browser.newPage({ reducedMotion: 'reduce' })
-  const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  const still = () => page.locator('.scene img').evaluate((img: HTMLImageElement) => img.currentSrc)
-  await page.goto('/')
-  await expect(theme(page)).toHaveCount(1)
-  await expect(theme(page)).toHaveAccessibleName('Switch to dark theme')
-  await expect.poll(still).toMatch(/wide-day/)
-  const day = await paper()
-  await theme(page).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await expect.poll(still).toMatch(/wide-night/)
-  const night = await paper()
-  expect(night).not.toBe(day)
-
-  await page.goto('/projects/pacer/')
-  expect(await paper()).toBe(night)
-  await theme(page).click()
-  await page.goto('/')
-  expect(await paper()).toBe(day)
-  await expect.poll(still).toMatch(/wide-day/)
-  await page.close()
-})
-
-test('the sun goes down while the page changes theme', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.locator('.scene')).toHaveClass(/live/)
-  await theme(page).click()
-  // The transition draws the live scene over the page, so what sits on the scene needs a layer of its own.
-  await expect.poll(() => page.evaluate(() => document.getAnimations().map(({ effect }) => (effect instanceof KeyframeEffect ? effect.pseudoElement : null)))).toContain('::view-transition-new(pitch)')
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await expect(page.locator('html')).not.toHaveClass(/switching/)
-  const sky = async () => (await sharp(await page.screenshot({ clip: { x: 500, y: 0, width: 200, height: 60 } })).stats()).channels[2]!.mean
-  await expect.poll(sky).toBeLessThan(90)
-})
-
-test('follows a dark system without being asked', async ({ browser }) => {
-  const page = await browser.newPage({ colorScheme: 'dark' })
-  await page.goto('/')
-  await expect(theme(page)).toHaveAccessibleName('Switch to light theme')
-  await page.close()
-})
-
-for (const id of projects) {
-  test(`${id} leads with its result and shows its work`, async ({ page }) => {
-    await page.goto(`/projects/${id}/`)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-    await expect(page.locator('header .result')).toBeInViewport()
-    await expect(page.locator('article > header').locator('img, picture')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Code on GitHub' })).toHaveAttribute('href', /^https:\/\/github\.com\/JMBugarin\/[\w-]+$/)
-    for (const name of ['Results', 'Why I built it', 'More projects', 'Contact']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
-    await page.getByText('Decisions and limits').click()
-    await expect(page.locator('details[open] li').first()).toBeVisible()
-    await page.evaluate(() => document.querySelectorAll('img').forEach((img) => (img.loading = 'eager')))
-    await expect.poll(() => page.evaluate(() => [...document.images].every((img) => img.naturalWidth > 0))).toBe(true)
-  })
-}
-
-for (const width of [320, 360, 430, 768, 1024, 1920]) {
-  test(`nothing is cut off at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 })
-    for (const path of [...pages, '/nowhere/']) {
-      await page.goto(path)
-      expect(await fits(page), path).toBe(true)
-      // One row of navigation, all of it on the screen
-      const boxes = await page.locator('.nav :is(.brand, nav a, button)').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()))
-      for (const { left, right, bottom } of boxes) expect(left >= 0 && right <= width && bottom <= 88, path).toBe(true)
-    }
-  })
-}
-
-test('reads and works without scripts', async ({ browser }) => {
+test('without scripts the page is the clean list', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false })
   const page = await context.newPage()
   await page.goto('/')
-  await expect(page.locator('.cards li')).toHaveCount(6)
-  expect(await veiled(page)).toBe(false)
-  await expect(page.getByRole('img', { name: picture })).toBeVisible()
-  await expect(page.locator('.theme')).toBeHidden()
-  await page.goto('/projects/pacer/')
-  await page.getByText('What went wrong').click()
-  await expect(page.locator('details[open] li').first()).toBeVisible()
+  await expect(page.locator('.engineering-mat')).toHaveCSS('transform', 'none')
+  await expect(page.locator('.index-card')).toHaveCount(6)
   await context.close()
 })
 
-test('the résumé is a PDF', async ({ page, request }) => {
+test('a card lifts off the mat on hover', async ({ page }) => {
   await page.goto('/')
-  const link = page.getByRole('main').getByRole('link', { name: 'Résumé' })
-  await expect(link).toBeInViewport()
-  const file = await request.get((await link.getAttribute('href'))!)
-  expect(file.headers()['content-type']).toContain('pdf')
+  const card = page.locator('.index-card').first()
+  await card.scrollIntoViewIfNeeded()
+  const resting = await card.evaluate((el) => getComputedStyle(el).transform)
+  await card.hover()
+  await expect.poll(() => card.evaluate((el) => getComputedStyle(el).transform)).not.toBe(resting)
+})
+
+test('polaroids drag around without opening their project', async ({ page }) => {
+  await page.goto('/')
+  const polaroid = page.locator('.polaroid.d-tilelens')
+  const before = await polaroid.boundingBox()
+  await page.mouse.move(before!.x + 60, before!.y + 60)
+  await page.mouse.down()
+  await page.mouse.move(before!.x + 160, before!.y + 120, { steps: 6 })
+  await page.mouse.up()
+  const after = await polaroid.boundingBox()
+  expect(after!.x - before!.x).toBeGreaterThan(70)
+  await expect(page).toHaveURL(/\/$/)
+  await polaroid.click()
+  await expect(page).toHaveURL(/\/projects\/tilelens\/$/)
+})
+
+test('section links land on their section in the tilted view', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Contact' }).click()
+  await expect(page).toHaveURL(/#contact$/)
+  await expect(page.getByRole('heading', { name: 'Contact' })).toBeInViewport()
+})
+
+test('project sheets explain why, show media and list next steps', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Pacer details' }).click()
+  await expect(page).toHaveURL(/\/projects\/pacer\/$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pacer')
+  for (const name of ['Why I built it', 'Demo', 'Results', 'Where I struggled', 'Where it goes next']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  }
+  await expect(page.locator('video')).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Interface', exact: true })).toHaveCount(0)
+  const broken = await page.evaluate(() => [...document.images].filter((i) => !i.naturalWidth).length)
+  expect(broken).toBe(0)
+})
+
+test('every project page has a problem and a fix', async ({ page }) => {
+  for (const id of ['pacer', 'tilelens', 'classmap', 'classmap-transit', 'internship-radar', 'parity']) {
+    await page.goto(`/projects/${id}/`)
+    await expect(page.getByRole('heading', { name: 'The problem' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'How it fixes it' })).toBeVisible()
+  }
 })

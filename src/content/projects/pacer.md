@@ -1,14 +1,11 @@
 ---
 title: Pacer
+category: Systems and ML research
+stat: Beats the best tuned heuristic in 13 of 16 cells
 order: 1
-tint: ['#f5ddd2', '#57464b']
-summary: A learned cache policy for LLM servers. It beat the best tuned heuristic in 13 of 16 setups.
 description: Decides what to throw out when an LLM server's prefix cache fills up. A small LightGBM model predicts which blocks won't be needed again, and Pacer drops those first.
-result:
-  value: 13 of 16
-  label: cache setups where it beat the best tuned heuristic, on a held-out hour of traffic. It tied the other three.
-stack: [Rust, Python, LightGBM, PyO3, MLX, GitHub Actions]
-code: https://github.com/JMBugarin/pacer
+techStack: [Rust, Python, LightGBM, PyO3, MLX, GitHub Actions]
+githubUrl: https://github.com/JMBugarin/pacer
 problem: An LLM server keeps the computed state for repeated prompt prefixes (the KV cache) so the next request can skip that work. When the cache fills, something has to go. Throw out a block someone is about to ask for and the server does the work twice. Standard rules like LRU only look at recency, and know nothing about how chat, API, coding and reasoning traffic differ.
 solution: For every candidate block, Pacer asks whether it will be used again soon, and a small LightGBM model trained per workload answers. The policy samples 32 evictable blocks and drops the one least likely to return, at 49 to 230 ns per eviction. I tested it on four public Alibaba Qwen traces, on an hour of traffic the model never trained on, against nine heuristics. Five of them have settings, which I tuned on validation data.
 results:
@@ -66,14 +63,14 @@ media:
     width: 1040
     height: 448
 ---
-### Decisions
+## Decisions
 
 - **A hard baseline.** The five heuristics with settings are tuned on validation data, and Pacer is compared against the best of all nine in each cell, picked with hindsight. That favors the baselines on purpose, so a weak default can't make the result look good.
 - **Honest splits.** Train on minutes 0 to 45, choose settings on 45 to 60, report the second hour, and log every extra look at the test hour.
 - **Success criteria first.** I wrote them before the build and published the misses.
 - **An executable spec.** A Python reference simulator checks the Rust one.
 
-### Limits
+## Limits
 
 - Trace-driven simulation, not a production deployment.
 - Two hours per trace and one temporal split; models are per workload and don't transfer.
