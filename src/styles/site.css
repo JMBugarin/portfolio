@@ -276,11 +276,11 @@ footer {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    light-dark(#b2d2e1, #1f2a40),
-    light-dark(#dfe9ea, #38445f) 28%,
-    light-dark(#fdeada, #77708f) 53%,
-    light-dark(#a9ced0, #2b4058) 54%,
-    light-dark(#c3e4dc, #1c2c44) 84%,
+    light-dark(#98cbd4, #1a2b42),
+    light-dark(#c9e6e6, #2b4561) 28%,
+    light-dark(#eef3e6, #5e7f8e) 53%,
+    light-dark(#9fd0cb, #1f3a50) 54%,
+    light-dark(#bde8dc, #16324a) 84%,
     var(--page) 92%
   );
 }

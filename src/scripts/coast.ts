@@ -33,23 +33,23 @@ const waves = [
 
 /** Every colour of the scene in the morning, at sunset and at night. */
 const tones = {
-  horizon: ['#fdeada', '#ffcfa9', '#77708f'],
-  low: ['#f5e7df', '#f7b9a4', '#515a7c'],
-  high: ['#d3e5ec', '#c3a9bd', '#2e3b56'],
-  zenith: ['#a8cddf', '#8795b8', '#1d283d'],
-  far: ['#c9d3dc', '#c39fae', '#4a5371'],
-  mid: ['#b3c6cb', '#987f98', '#353f5a'],
-  near: ['#a3bcae', '#706e85', '#27314a'],
-  shallow: ['#c3e4dc', '#eebfa9', '#3f5f78'],
-  deep: ['#7fb3b8', '#7c7f9e', '#182840'],
-  foam: ['#ffffff', '#ffeadb', '#b9c9d8'],
+  horizon: ['#eef3e6', '#ffd7b0', '#5e7f8e'],
+  low: ['#dcefe9', '#f8bfa7', '#41627a'],
+  high: ['#c1e3e3', '#b9c3c4', '#2b4561'],
+  zenith: ['#98cbd4', '#85a6b6', '#1a2b42'],
+  far: ['#c4d9d6', '#b8aab0', '#3f5f78'],
+  mid: ['#a6c9c3', '#8d909b', '#2f4a62'],
+  near: ['#86b5a9', '#5c777f', '#243b52'],
+  shallow: ['#bde8dc', '#ecc3ae', '#3a6a7a'],
+  deep: ['#6fb7b1', '#5f8c98', '#16324a'],
+  foam: ['#ffffff', '#fff0e2', '#b9d2da'],
   disc: ['#ffffff', '#fff3d8', '#fff0d2'],
-  glow: ['#fff1d9', '#ffc894', '#33405c'],
-  light: ['#fff0da', '#ffc9a0', '#7f92b8'],
-  fill: ['#cfe0ea', '#b9a2b8', '#3d4a68'],
+  glow: ['#fff2d4', '#ffc894', '#33506a'],
+  light: ['#fff1dc', '#ffc9a0', '#8fb0c8'],
+  fill: ['#c6e3e2', '#a9b9c0', '#3a5470'],
   face: ['#ea8e74', '#e88b74', '#d98270'],
   blush: ['#f3b888', '#f3b088', '#e3a37e'],
-  page: ['#f6f3ec', '#8d8794', '#1a2230'],
+  page: ['#f6f3ec', '#8b9498', '#1a2230'],
 } satisfies Record<string, [string, string, string]>
 
 const shared = /* glsl */ `#version 300 es
