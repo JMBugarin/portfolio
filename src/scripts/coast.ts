@@ -1,6 +1,6 @@
 import meshUrl from '../assets/coast.bin?url'
 import model from '../data/coast.json'
-import { brightness, flicker, pop, release, SPLASHES, surface, WAVE, type Source } from './motion'
+import { brightness, CROSS, flicker, pop, release, rock, splash, surface, WAVE, type Row } from './motion'
 
 /*
  * The front page scene: my name as boardwalk signs afloat in Monterey Bay, Walton Lighthouse on its jetty of concrete jacks,
@@ -10,6 +10,7 @@ import { brightness, flicker, pop, release, SPLASHES, surface, WAVE, type Source
 const WAVES = 18
 const LONG = 6
 const BUOYS = 13
+const ROWS = 2
 const glsl = (value: number) => (Number.isInteger(value) ? `${value}.` : String(Number(value.toFixed(5))))
 
 // Direction in degrees from +x, wavelength, height. The first ones carry the letters, the rest only bend the light.
@@ -290,14 +291,13 @@ uniform vec4 uWave[${WAVES}], uShore;
 uniform float uHeight[${WAVES}], uSand;
 uniform vec4 uBuoy[${BUOYS}]; // x, z, half its width, seconds since the letter was let go
 uniform float uPush[${BUOYS}]; // how big the letter is
+uniform vec4 uRow[${ROWS}]; // where a row of letters starts and ends, its depth, and seconds since it hit the water
+uniform float uPulse[${ROWS}]; // how tall the ripple from the row stands
 uniform sampler2D uMirror, uCoast;
 uniform vec2 uSize;
 out vec4 color;
 
-// What a letter sends over the water as it comes out of the sea: rings, as motion.ts has them.
-const int SPLASHES = ${SPLASHES.length};
-const float SPLASH_AGE[SPLASHES] = float[SPLASHES](${SPLASHES.map(({ age }) => glsl(age)).join(', ')});
-const float SPLASH_POWER[SPLASHES] = float[SPLASHES](${SPLASHES.map(({ power }) => glsl(power)).join(', ')});
+// The ripple the name sends over the water as it comes out of the sea, as motion.ts has it.
 vec2 ring(float r, float age) {
   float s = r - ${glsl(WAVE.speed)} * age;
   float envelope = exp(-s * s / ${glsl(WAVE.width ** 2)});
@@ -322,25 +322,32 @@ void main() {
     slope += uHeight[i] * k * cos(dot(k, vAt.xz) + uWave[i].z) * keep;
     rough += uHeight[i] * uHeight[i] * dot(k, k) * (1. - keep * keep);
   }
-  // Every letter sends out ripples, and rings when it comes out of the sea.
+  // Each letter stirs the water around it, and splashes as it comes out.
   for (int i = 0; i < ${BUOYS}; i++) {
     vec4 buoy = uBuoy[i];
     if (buoy.w <= 0.) continue;
     vec2 q = vAt.xz - buoy.xy;
     q.x = sign(q.x) * max(abs(q.x) - buoy.z * .8, 0.);
     float r = length(q);
-    vec2 away = q / max(r, .02);
     if (r < 2.4) {
-      float calm = (.5 + 3. * exp(-buoy.w * 1.8)) * smoothstep(0., .25, buoy.w) * uPush[i];
-      slope += away * .2 * calm * exp(-r * 2.2) * smoothstep(2.4, 1.6, r) * cos(r * 11. - uTime * 3.2 + float(i) * 1.7);
-      foam += calm * smoothstep(.26 + .16 * noise(vAt.xz * 7. + uTime * .3), .06, r) * .6;
+      vec2 away = q / max(r, .02);
+      float calm = (.35 + 2.2 * exp(-buoy.w * 2.2)) * smoothstep(0., .25, buoy.w) * uPush[i];
+      slope += away * .14 * calm * exp(-r * 2.2) * smoothstep(2.4, 1.6, r) * cos(r * 11. - uTime * 3.2 + float(i) * 1.7);
+      foam += calm * smoothstep(.26 + .16 * noise(vAt.xz * 7. + uTime * .3), .06, r) * .45;
+      float hit = buoy.w - ${glsl(CROSS)};
+      if (hit > 0.) foam += uPush[i] * exp(-hit * 2.8) * smoothstep(.9, .1, r) * .7;
     }
-    for (int e = 0; e < SPLASHES; e++) {
-      float age = buoy.w - SPLASH_AGE[e];
-      if (age <= 0. || abs(r - ${glsl(WAVE.speed)} * age) > ${glsl(3.2 * WAVE.width)}) continue;
-      slope += away * ring(r, age).y * ${glsl(WAVE.size)} * uPush[i] * SPLASH_POWER[e];
-      foam += uPush[i] * SPLASH_POWER[e] * exp(-age * 2.8) * smoothstep(.9, .1, r) * .7;
-    }
+  }
+  // Then the whole name sends one ripple out, front and back.
+  for (int j = 0; j < ${ROWS}; j++) {
+    vec4 row = uRow[j];
+    if (row.w <= 0.) continue;
+    vec2 q = vec2(vAt.x < row.x ? vAt.x - row.x : (vAt.x > row.y ? vAt.x - row.y : 0.), vAt.z - row.z);
+    float r = length(q);
+    if (abs(r - ${glsl(WAVE.speed)} * row.w) > ${glsl(3.2 * WAVE.width)}) continue;
+    vec2 wave = ring(r, row.w);
+    slope += q / max(r, .02) * wave.y * uPulse[j];
+    foam += max(wave.x, 0.) * uPulse[j] * 1.4;
   }
   // The sea breaks on the point.
   vec2 map = (vAt.xz - uShore.xy) / uShore.zw;
@@ -408,6 +415,8 @@ interface Shot {
   sun: [side: number, up: number]
   moon: [side: number, up: number]
   boat: { x: number; z: number; scale: number }
+  /** How strong the ripple from the name is. */
+  ripple: number
 }
 
 const shots = {
@@ -420,6 +429,7 @@ const shots = {
     sun: [0.055, 0.082],
     moon: [0.175, 0.175],
     boat: { x: 0.6, z: -17, scale: 1.4 },
+    ripple: 0.65,
   },
   tall: {
     frame: { across: 0.325, horizon: 0.58 },
@@ -433,6 +443,7 @@ const shots = {
     sun: [-0.02, 0.064],
     moon: [-0.1, 0.082],
     boat: { x: -3.5, z: -17, scale: 1.1 },
+    ripple: 0.28,
   },
 } satisfies Record<string, Shot>
 
@@ -613,29 +624,38 @@ function arrange(shot: Shot, time: number, since: number, night: number) {
   const [lx, lz] = shot.lighthouse
   const after = (start: number, length: number) => 1 - (1 - clamp((since - start) / length)) ** 3
 
+  // Each row of letters hits the water as one, and sends one ripple out.
+  const ripples: Row[] = []
+  let count = 0
   const letters = shot.rows.flatMap(({ letters, z, scale }) => {
     const middle = (letters[0]!.x - letters[0]!.half + letters.at(-1)!.x + letters.at(-1)!.half) / 2
+    ripples.push({
+      left: (letters[0]!.x - letters[0]!.half - middle) * scale,
+      right: (letters.at(-1)!.x + letters.at(-1)!.half - middle) * scale,
+      z,
+      size: WAVE.size * shot.ripple,
+      start: splash(count, letters.length),
+    })
+    count += letters.length
     return letters.map(({ char, x, half }) => ({ char, x: (x - middle) * scale, z, half, scale }))
   })
-  const sources: Source[] = letters.map(({ x, z, half, scale }, i) => ({ x, z, half, scale, release: release(i) }))
   const loose = since > 4 ? flicker(since, letters.length) : undefined
 
   const buoys = new Float32Array(BUOYS * 4)
   const pushes = new Float32Array(BUOYS)
   letters.forEach(({ char, x, z, half, scale }, i) => {
     const { y, dx, dz } = swell(x, z, time)
-    const rings = surface(x, z, since, sources)
-    // Each letter is let go from under the water, shoots out of it and falls back, and its bulbs come on.
+    // Each letter is let go from under the water, shoots out of it, drops back and settles, and its bulbs come on.
     const age = since - release(i)
-    const sway = age > 0 ? Math.exp(-age * 2.4) * Math.sin(age * 6 + i) * 0.16 : 0
-    const on = clamp((age - 0.7) * 3) * (age < 1.4 && Math.sin(age * 60) > 0.4 ? 0.3 : 1)
+    const sway = age > 0 ? Math.exp(-age * 3.2) * Math.sin(age * 7 + i) * 0.05 : 0
+    const on = clamp((age - 0.6) * 3) * (age < 1.4 && Math.sin(age * 60) > 0.4 ? 0.3 : 1)
     const flick = loose?.letter === i ? ([-0.03, 0, 0.03].map((shift) => brightness(loose, since + shift)) as [number, number, number]) : undefined
     things.push({
       part: char,
-      at: [x, y + rings.y + pop(age) * scale, z],
+      at: [x, y + pop(age) * scale, z],
       scale,
-      level: y + rings.y,
-      turn: turn((dz + rings.dz * 0.5) * 0.7, 0, (dx + rings.dx * 0.5) * 0.8 + sway),
+      level: y,
+      turn: turn(dz * 0.7, 0, dx * 0.8 + sway),
       fade: 1.7 / scale,
       lit: on,
       flick,
@@ -675,23 +695,18 @@ function arrange(shot: Shot, time: number, since: number, night: number) {
     })
   }
 
-  // The sloop rides at anchor. The letters' rings reach it a few seconds after they come out, and it rocks.
+  // The sloop rides at anchor. The ripple reaches it a few seconds after the name comes out, and it rocks.
   const { x, z, scale } = shot.boat
   const bx = x + 1.2 * Math.sin(time * 0.04)
-  const half = 1.1 * scale
-  const sea = (at: number) => {
-    const long = swell(at, z, time)
-    const rings = surface(at, z, since, sources)
-    return { y: long.y + rings.y, dx: long.dx + rings.dx, dz: long.dz + rings.dz, rings }
-  }
-  const [bow, stern, middle] = [sea(bx + half), sea(bx - half), sea(bx)]
-  const pitch = (bow.rings.y - stern.rings.y) / (2 * half)
+  const long = swell(bx, z, time)
+  const wash = surface(bx, z, since, ripples)
+  const lean = rock(bx, z, since, ripples)
   things.push({
     part: 'sloop',
-    at: [bx, middle.y, z],
+    at: [bx, long.y + wash.y, z],
     scale,
-    level: middle.y,
-    turn: turn(middle.dz * 0.6, 0.35 + 0.12 * Math.sin(time * 0.04 + 1), (middle.dx - middle.rings.dx) * 0.6 + pitch * 2.2 + middle.rings.dx * 0.8 - 0.02),
+    level: long.y + wash.y,
+    turn: turn(long.dz * 0.6 + lean.heel, 0.35 + 0.12 * Math.sin(time * 0.04 + 1), long.dx * 0.6 + lean.pitch - 0.02),
   })
 
   // Gulls wheel around the lighthouse. They glide, then beat their wings for a moment.
@@ -707,7 +722,13 @@ function arrange(shot: Shot, time: number, since: number, night: number) {
       flap: 0.1 + beat * 0.45,
     })
   }
-  return { things, buoys, pushes }
+  const rows = new Float32Array(ROWS * 4)
+  const pulses = new Float32Array(ROWS)
+  ripples.forEach(({ left, right, z, size, start }, i) => {
+    rows.set([left, right, z, since - start], i * 4)
+    pulses[i] = size
+  })
+  return { things, buoys, pushes, rows, pulses }
 }
 
 export interface Coast {
@@ -776,7 +797,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     const wave = new Float32Array(waves.flatMap(({ x, z, speed, phase }) => [x, z, (phase - speed * time) % (2 * Math.PI), 0]))
     const heights = new Float32Array(waves.map(({ height }) => height))
     const tone = tonesAt(night)
-    const { things, buoys, pushes } = arrange(shot, time, since, night)
+    const { things, buoys, pushes, rows, pulses } = arrange(shot, time, since, night)
     const nightfall = clamp(night * 1.6 - 0.6)
 
     const share = ({ program, at }: Pass, pixel = lens[3]) => {
@@ -861,6 +882,8 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     gl.uniform4f(at.uShore!, lx + left!, lz + top!, model.shore.size[0]!, model.shore.size[1]!)
     gl.uniform4fv(at.uBuoy!, buoys)
     gl.uniform1fv(at.uPush!, pushes)
+    gl.uniform4fv(at.uRow!, rows)
+    gl.uniform1fv(at.uPulse!, pulses)
     gl.uniform1f(at.uSand!, sand - settle * 0.16)
     gl.drawArrays(gl.TRIANGLES, 0, grid[0] * grid[1] * 6)
     share(pass.sky)

@@ -1,11 +1,11 @@
 /*
- * The motion of the scene that needs no graphics card: a letter popping out of the sea, the rings it sends over the water,
- * and a loose bulb flickering. The water shader repeats the ring formulas with the same constants.
+ * The motion of the scene that needs no graphics card: the name coming out of the sea, the one ripple it sends over the water,
+ * and a loose bulb flickering. The water shader repeats the ripple formula with the same constants.
  * Distances are in letter heights, times in seconds.
  */
 
-/** Each letter is a spring, held under water and then let go. */
-export const POP = { omega: 7.2, zeta: 0.33, depth: 1.35, kick: 6.6, rest: 0.05, start: 0.6, stagger: 0.1 }
+/** Each letter is a spring, held under water and then let go. It comes out once, drops back and settles. */
+export const POP = { omega: 7, zeta: 0.6, depth: 1.2, kick: 10, rest: 0.05, start: 0.6, stagger: 0.035 }
 
 const decay = POP.zeta * POP.omega
 const damped = POP.omega * Math.sqrt(1 - POP.zeta ** 2)
@@ -17,31 +17,27 @@ export function pop(age: number) {
   return Math.exp(-decay * age) * (-POP.depth * Math.cos(damped * age) + lean * Math.sin(damped * age)) - POP.rest
 }
 
-function climb(age: number) {
-  return Math.exp(-decay * age) * ((decay * POP.depth + damped * lean) * Math.cos(damped * age) + (damped * POP.depth - decay * lean) * Math.sin(damped * age))
-}
-
-/** When the letter's foot goes through the surface, and how hard, as a share of the first time. */
-export const SPLASHES = (() => {
-  const found: { age: number; power: number }[] = []
+/** How long after it was let go a letter's foot first goes through the surface. */
+export const CROSS = (() => {
   let before = pop(0.001)
   for (let age = 0.002; age < 3; age += 0.001) {
     const now = pop(age)
-    if (before * now < 0) found.push({ age: Math.round(age * 1000) / 1000, power: Math.abs(climb(age)) })
+    if (before * now < 0) return Math.round(age * 1000) / 1000
     before = now
   }
-  const first = found[0]!.power
-  // The last small taps leave no ring worth drawing.
-  return found.map(({ age, power }) => ({ age, power: Math.round((power / first) * 1000) / 1000 })).filter(({ power }) => power > 0.15)
+  throw new Error('The letters never come out of the water')
 })()
 
-/** The moment letter `index` is let go, in seconds after the scene arrives. */
+/** The moment letter `index` is let go, in seconds after the scene arrives. They follow each other closely, left to right. */
 export const release = (index: number) => POP.start + index * POP.stagger
 
-/** A ring on the water: a short train of crests that runs outwards, thins as it spreads and dies away. */
-export const WAVE = { speed: 5, k: 2.2, width: 1, life: 2.4, near: 2.5, size: 0.25 }
+/** When the middle of `count` letters, the first being number `first`, breaks the surface. The ripple starts then. */
+export const splash = (first: number, count: number) => release(first + (count - 1) / 2) + CROSS
 
-/** Height of a ring at a distance from its source, and how steeply the surface rises along the way out. */
+/** The ripple: a short train of crests that runs out from the name, thins as it spreads and dies away. */
+export const WAVE = { speed: 6, k: 2.3, width: 1.3, life: 3, near: 12, size: 0.3 }
+
+/** Height of the ripple at a distance from the name, and how steeply the surface rises along the way out. */
 export function ring(distance: number, age: number): [height: number, slope: number] {
   if (age <= 0) return [0, 0]
   const s = distance - WAVE.speed * age
@@ -52,35 +48,52 @@ export function ring(distance: number, age: number): [height: number, slope: num
   return [fall * height, fall * (slope - height / (2 * (WAVE.near + distance)))]
 }
 
-export interface Source {
-  x: number
+/** A line of letters on the water, from `left` to `right` at depth `z`. */
+export interface Row {
+  left: number
+  right: number
   z: number
-  half: number
-  scale: number
-  /** Seconds since the scene arrived, when the letter was let go. */
-  release: number
+  /** How tall the ripple stands next to the row. */
+  size: number
+  /** Seconds since the scene arrived, when the row hit the water. */
+  start: number
 }
 
-/** Height and slope of all the rings together, where a boat or a letter floats. */
-export function surface(x: number, z: number, since: number, sources: readonly Source[]) {
+/** Height and slope of the ripple where a boat floats. The row is a line, so the ripple leaves it as a front, rounded at the ends. */
+export function surface(x: number, z: number, since: number, rows: readonly Row[]) {
   let [y, dx, dz] = [0, 0, 0]
-  for (const source of sources) {
-    for (const { age, power } of SPLASHES) {
-      const passed = since - source.release - age
-      if (passed <= 0 || passed > WAVE.life * 5) continue
-      const along = x - source.x
-      const out = [Math.sign(along) * Math.max(Math.abs(along) - source.half * 0.8, 0), z - source.z] as const
-      const distance = Math.hypot(...out)
-      const [height, slope] = ring(distance, passed)
-      const size = WAVE.size * source.scale * power
-      y += size * height
-      if (distance > 0.02) {
-        dx += (size * slope * out[0]) / distance
-        dz += (size * slope * out[1]) / distance
-      }
+  for (const row of rows) {
+    const age = since - row.start
+    if (age <= 0 || age > WAVE.life * 5) continue
+    const out = [x < row.left ? x - row.left : x > row.right ? x - row.right : 0, z - row.z] as const
+    const distance = Math.hypot(...out)
+    const [height, slope] = ring(distance, age)
+    y += row.size * height
+    if (distance > 0.02) {
+      dx += (row.size * slope * out[0]) / distance
+      dz += (row.size * slope * out[1]) / distance
     }
   }
   return { y, dx, dz }
+}
+
+/** A boat is a lightly damped pendulum. The ripple sets it swinging, and it keeps rocking for a few seconds after the crests have passed. */
+export const ROCK = { omega: 3.2, zeta: 0.12, gain: 45, window: 9 }
+
+const sink = ROCK.zeta * ROCK.omega
+const swing = ROCK.omega * Math.sqrt(1 - ROCK.zeta ** 2)
+
+/** How far a boat at (x, z) leans because of the ripple, in radians, toward the row (`heel`) and along the row (`pitch`). Nothing is stored: it adds up the push the boat got over the last seconds. */
+export function rock(x: number, z: number, since: number, rows: readonly Row[]) {
+  let [heel, pitch] = [0, 0]
+  const step = 0.05
+  for (let at = Math.max(0, since - ROCK.window); at <= since; at += step) {
+    const { dx, dz } = surface(x, z, at, rows)
+    const response = Math.exp(-sink * (since - at)) * Math.sin(swing * (since - at)) * step
+    heel += dz * response
+    pitch += dx * response
+  }
+  return { heel: heel * ROCK.gain, pitch: pitch * ROCK.gain }
 }
 
 // A loose bulb ----------------------------------------------------------------------
