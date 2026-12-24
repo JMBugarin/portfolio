@@ -501,7 +501,7 @@ footer {
     inset: auto -240px calc(100% - 21px);
     height: 40px;
     background: var(--sea);
-    mask: var(--wave) right calc(var(--berth) + var(--boat) / 2 - 120px) top / 240px 40px;
+    mask: var(--wave) right calc(var(--berth) + var(--boat) / 2 - 120px) top 0 / 240px 40px;
   }
   &::before {
     bottom: calc(100% - 9px);

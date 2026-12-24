@@ -392,7 +392,7 @@ for (const width of [320, 360, 430, 768, 1024, 1920]) {
   })
 }
 
-test('the boat above the contact details rides on the wave, not under it', async ({ page }) => {
+test('the boat above the contact details rides on the wave, not under it', { tag: '@firefox' }, async ({ page }) => {
   await page.goto('/')
   await page.addStyleTag({
     content: `
