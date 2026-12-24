@@ -11,7 +11,7 @@ export const site = {
   linkedin: 'https://linkedin.com/in/Joshua-bugarin',
   resume: 'resume/Joshua-Bugarin-Resume.pdf',
   toolbox: [
-    { label: 'Languages', items: ['Python', 'Rust', 'Go', 'TypeScript', 'Dart', 'Swift', 'SQL'] },
+    { label: 'Languages', items: ['Python', 'Rust', 'Go', 'C', 'TypeScript', 'Dart', 'Swift', 'SQL'] },
     { label: 'Services', items: ['PostgreSQL', 'Docker', 'AWS EC2', 'Linux', 'GitHub Actions', 'k6'] },
     { label: 'Libraries', items: ['LightGBM', 'OpenCV', 'NumPy', 'Flutter', 'React', 'MapLibre', 'PySide6'] },
   ],
