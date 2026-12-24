@@ -392,6 +392,38 @@ for (const width of [320, 360, 430, 768, 1024, 1920]) {
   })
 }
 
+test('the boat above the contact details rides on the wave, not under it', async ({ page }) => {
+  await page.goto('/')
+  await page.addStyleTag({
+    content: `
+      .sloop path { fill: none }
+      .sloop .hull, .sloop .hull + path { fill: #f0f }
+      .calm::after { visibility: hidden }`,
+  })
+  const hull = async (calm: boolean) => {
+    await page.locator('#contact').evaluate((foot, off) => foot.classList.toggle('calm', off), calm)
+    const { data, info } = await sharp(await page.screenshot()).raw().toBuffer({ resolveWithObject: true })
+    let shown = 0
+    for (let i = 0; i < data.length; i += info.channels) if (data[i]! > 240 && data[i + 1]! < 15 && data[i + 2]! > 240) shown++
+    return shown
+  }
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.locator('.sloop').evaluate((boat) => boat.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    for (let time = 0; time < 9000; time += 1500) {
+      await page.evaluate((at) => {
+        for (const one of document.getAnimations()) {
+          one.pause()
+          one.currentTime = at
+        }
+      }, time)
+      const whole = await hull(true)
+      expect(whole).toBeGreaterThan(1000)
+      expect((await hull(false)) / whole, `at ${width}px, ${time / 1000}s in`).toBeGreaterThan(0.8)
+    }
+  }
+})
+
 test('reads and works without scripts', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false })
   const page = await context.newPage()

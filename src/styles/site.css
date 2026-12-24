@@ -6,7 +6,7 @@
   --soft: light-dark(#56656c, #aeb9c4);
   --line: light-dark(#e1dbcd, #38455c);
   --coral: light-dark(#f0a68f, #eba28b); /* always behind dark text */
-  --sea: light-dark(#bde3dd, #1f4152);
+  --sea: light-dark(#a9dad3, #1f4152);
   --gutter: clamp(1.25rem, 4vw, 3.5rem);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
   scroll-padding-top: 2rem;
@@ -491,6 +491,7 @@ footer {
 /* The edge of the water, under a project's heading and above the footer */
 :where(#contact, .project > header) {
   --berth: max(var(--gutter), 50vw - 600px);
+  --boat: clamp(7.5rem, 12vw, 9rem);
   --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 40'%3E%3Cpath d='M0 16C40 16 80 2 120 2s80 14 120 14v24H0Z'/%3E%3C/svg%3E");
   position: relative;
   &::before,
@@ -500,7 +501,7 @@ footer {
     inset: auto -240px calc(100% - 21px);
     height: 40px;
     background: var(--sea);
-    mask: var(--wave) right calc(var(--berth) - 72px) top / 240px 40px;
+    mask: var(--wave) right calc(var(--berth) + var(--boat) / 2 - 120px) top / 240px 40px;
   }
   &::before {
     bottom: calc(100% - 9px);
@@ -519,16 +520,26 @@ footer {
   }
 }
 #contact {
-  margin-top: clamp(11rem, 18vw, 15rem);
+  --sky: clamp(11rem, 18vw, 15rem);
+  margin-top: var(--sky);
   padding-block: 1.5rem clamp(4rem, 8vw, 6rem);
   background: linear-gradient(var(--sea), color-mix(in srgb, var(--sea), light-dark(#7fc0c0, #14262f) 45%));
+  /* A sky over the margin, so that pale sails show on a pale page */
+  border-image: linear-gradient(
+      transparent,
+      light-dark(#e0efe8, #1e303f) calc(var(--sky) * 0.3),
+      light-dark(#d0e9e4, #264357) calc(var(--sky) * 0.65),
+      light-dark(#cbe7e2, #33566a) var(--sky),
+      transparent 0
+    )
+    fill 0 / 0 / var(--sky) 0 0;
 }
 .sloop {
   /* Rides the front wave, so both keep the same time */
   position: absolute;
   right: var(--berth);
   bottom: calc(100% + 2px);
-  width: 6rem;
+  width: var(--boat);
 }
 .sail,
 .hull {
