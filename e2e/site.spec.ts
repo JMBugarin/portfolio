@@ -164,9 +164,14 @@ test('pausing during the arrival still leaves the whole name in view', async ({ 
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
   await page.waitForTimeout(1000) // the scene fades in
-  // The letters are coral. Without them, this strip is blue water.
-  const { channels } = await sharp(await page.screenshot({ clip: { x: 130, y: 500, width: 440, height: 40 } })).stats()
-  expect(channels[0]!.mean - channels[2]!.mean).toBeGreaterThan(15)
+  // The letters are coral and the sea is teal. Without the letters, the strip would match the open water beside it.
+  const warmth = async (clip: { x: number; y: number; width: number; height: number }) => {
+    const { channels } = await sharp(await page.screenshot({ clip })).stats()
+    return channels[0]!.mean - channels[2]!.mean
+  }
+  const name = await warmth({ x: 130, y: 500, width: 440, height: 40 })
+  const water = await warmth({ x: 10, y: 500, width: 100, height: 40 })
+  expect(name - water).toBeGreaterThan(25)
 })
 
 for (const paused of [false, true]) {

@@ -6,7 +6,7 @@
   --soft: light-dark(#56656c, #aeb9c4);
   --line: light-dark(#e1dbcd, #38455c);
   --coral: light-dark(#f0a68f, #eba28b); /* always behind dark text */
-  --sea: light-dark(#c9e2de, #263a50);
+  --sea: light-dark(#bde3dd, #1f4152);
   --gutter: clamp(1.25rem, 4vw, 3.5rem);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
   scroll-padding-top: 2rem;
@@ -276,11 +276,11 @@ footer {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    light-dark(#98cbd4, #1a2b42),
-    light-dark(#c9e6e6, #2b4561) 28%,
-    light-dark(#eef3e6, #5e7f8e) 53%,
-    light-dark(#9fd0cb, #1f3a50) 54%,
-    light-dark(#bde8dc, #16324a) 84%,
+    light-dark(#7cc4cb, #17304a),
+    light-dark(#b4e0df, #274b66) 28%,
+    light-dark(#e9f3e3, #527f8c) 53%,
+    light-dark(#8fd3c9, #1b4254) 54%,
+    light-dark(#a4e4d6, #133b4c) 84%,
     var(--page) 92%
   );
 }
@@ -521,7 +521,7 @@ footer {
 #contact {
   margin-top: clamp(11rem, 18vw, 15rem);
   padding-block: 1.5rem clamp(4rem, 8vw, 6rem);
-  background: linear-gradient(var(--sea), color-mix(in srgb, var(--sea), light-dark(#8fbfc4, #14202f) 45%));
+  background: linear-gradient(var(--sea), color-mix(in srgb, var(--sea), light-dark(#7fc0c0, #14262f) 45%));
 }
 .sloop {
   /* Rides the front wave, so both keep the same time */
