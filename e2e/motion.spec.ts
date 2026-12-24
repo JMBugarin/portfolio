@@ -45,77 +45,99 @@ test.describe('the name coming out of the sea', () => {
 })
 
 test.describe('the ripple', () => {
-  const name: Row = { left: -7.7, right: 7.7, z: 0, size: WAVE.size * 0.65, start: splash(0, LETTERS) }
-  const boat = { x: 0.6, z: -17 }
+  const name: Row = { left: -7.7, right: 7.7, z: 0, size: WAVE.size * 0.8, start: splash(0, LETTERS) }
+  const full: Row = { ...name, size: WAVE.size }
+  const boat = { x: -2, z: -28 }
   const lean = (since: number) => {
     const { dx, dz } = surface(boat.x, boat.z, since, [name])
     return Math.hypot(dx, dz)
   }
 
-  test('is flat before it starts and thins out as it travels', () => {
+  test('is flat before it starts, still strong at the boat, and gone soon after', () => {
     expect(ring(3, 0)).toEqual([0, 0])
     expect(ring(3, -1)).toEqual([0, 0])
     const strongest = (age: number) => {
       let best = 0
-      for (let distance = 0; distance < 60; distance += 0.05) best = Math.max(best, Math.abs(ring(distance, age)[0]))
+      for (let distance = 0; distance < 90; distance += 0.05) best = Math.max(best, Math.abs(ring(distance, age)[0]))
       return best
     }
     expect(strongest(0.5)).toBeGreaterThan(strongest(2))
     expect(strongest(2)).toBeGreaterThan(strongest(5))
+    const reached = Math.abs(boat.z) / WAVE.speed
+    expect(strongest(reached)).toBeGreaterThan(strongest(0.5) / 2)
+    expect(strongest(30)).toBeLessThan(1e-3)
   })
 
-  test('reaches the boat once, a few seconds after the name comes out, and then the water is calm', () => {
+  test('is one long, slow swell: many letters wide and several seconds in passing', () => {
+    expect((2 * Math.PI) / WAVE.k).toBeGreaterThan(10)
+    expect(WAVE.speed).toBeLessThan(5)
+    let peak = 0
+    for (let since = 0; since < 20; since += 0.01) peak = Math.max(peak, Math.abs(surface(boat.x, boat.z, since, [name]).y))
+    let from = Infinity
+    let to = 0
+    for (let since = 0; since < 20; since += 0.01) {
+      if (Math.abs(surface(boat.x, boat.z, since, [name]).y) > peak * 0.1) {
+        from = Math.min(from, since)
+        to = Math.max(to, since)
+      }
+    }
+    expect(to - from).toBeGreaterThan(2)
+  })
+
+  test('reaches the boat once, several seconds after the name comes out, and then the water is calm', () => {
     const bursts: [number, number][] = []
     let top = 0
-    for (let since = 0; since < 20; since += 0.01) {
+    for (let since = 0; since < 24; since += 0.01) {
       const slope = lean(since)
       top = Math.max(top, slope)
-      if (slope > 0.01) {
-        if (bursts.length && since - bursts.at(-1)![1] < 0.3) bursts.at(-1)![1] = since
+      if (slope > 0.008) {
+        if (bursts.length && since - bursts.at(-1)![1] < 0.8) bursts.at(-1)![1] = since
         else bursts.push([since, since])
       }
     }
     expect(bursts).toHaveLength(1)
-    expect(bursts[0]![0]).toBeGreaterThan(name.start + 1.5)
-    expect(bursts[0]![0]).toBeLessThan(name.start + 5)
-    expect(top).toBeGreaterThan(0.05)
+    expect(bursts[0]![0]).toBeGreaterThan(name.start + 3)
+    expect(bursts[0]![0]).toBeLessThan(name.start + 8)
+    expect(top).toBeGreaterThan(0.03)
     expect(top).toBeLessThan(0.3)
-    expect(lean(20)).toBeLessThan(1e-3)
+    expect(lean(24)).toBeLessThan(1e-3)
   })
 
-  test('rocks the boat for a few seconds, a swing at a time, and then lets it rest', () => {
+  test('rocks the boat slowly, a swing at a time, and then lets it rest', () => {
     let peak = 0
     let last = 0
-    let flips = 0
     let side = 0
-    for (let since = 0; since < 20; since += 0.02) {
-      const { heel } = rock(boat.x, boat.z, since, [name])
+    const flips: number[] = []
+    for (let since = 0; since < 30; since += 0.02) {
+      const { heel } = rock(boat.x, boat.z, since, [full])
       peak = Math.max(peak, Math.abs(heel))
-      if (Math.abs(heel) > 0.02) {
-        last = since
-        if (side && Math.sign(heel) !== side) flips++
+      if (Math.abs(heel) > 0.005) {
+        if (side && Math.sign(heel) !== side) flips.push(since)
         side = Math.sign(heel)
       }
+      if (Math.abs(heel) > 0.02) last = since
     }
-    expect(peak).toBeGreaterThan(0.05)
+    expect(peak).toBeGreaterThan(0.08)
     expect(peak).toBeLessThan(0.2)
-    expect(flips).toBeGreaterThanOrEqual(2)
-    expect(last - name.start).toBeGreaterThan(5)
-    expect(last).toBeLessThan(name.start + 12)
-    expect(Math.abs(rock(boat.x, boat.z, 30, [name]).heel)).toBeLessThan(1e-6)
+    expect(flips.length).toBeGreaterThanOrEqual(3)
+    for (const [i, flip] of flips.slice(1, 4).entries()) expect(flip - flips[i]!).toBeGreaterThan(1.4)
+    expect(last - name.start).toBeGreaterThan(8)
+    expect(last).toBeLessThan(name.start + 18)
+    expect(Math.abs(rock(boat.x, boat.z, 40, [full]).heel)).toBeLessThan(1e-6)
     expect(ROCK.zeta).toBeLessThan(0.5)
+    expect((2 * Math.PI) / ROCK.omega).toBeGreaterThan(3)
   })
 
   test('is nothing at all without a row, or before the row hits the water', () => {
     expect(surface(0, -17, 4, [])).toEqual({ y: 0, dx: 0, dz: 0 })
     expect(surface(boat.x, boat.z, name.start - 0.1, [name])).toEqual({ y: 0, dx: 0, dz: 0 })
-    expect(rock(boat.x, boat.z, 0, [name])).toEqual({ heel: 0, pitch: 0 })
+    expect(rock(boat.x, boat.z, 0, [full])).toEqual({ heel: 0, pitch: 0 })
   })
 
   test('stays bounded all around the name', () => {
     for (let since = 0; since < 12; since += 0.25) {
       for (const x of [-12, -3, 0, 7, 12]) {
-        for (const z of [-17, -3, 1.2, 8]) {
+        for (const z of [-28, -17, -3, 1.2, 8]) {
           const { y, dx, dz } = surface(x, z, since, [name])
           expect(Number.isFinite(y + dx + dz)).toBe(true)
           expect(Math.abs(y)).toBeLessThan(name.size * 1.5)

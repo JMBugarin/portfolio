@@ -1,6 +1,6 @@
 /*
  * The motion of the scene that needs no graphics card: the name coming out of the sea, the one ripple it sends over the water,
- * and a loose bulb flickering. The water shader repeats the ripple formula with the same constants.
+ * and a loose bulb flickering. The water shader draws the same swell with the same constants.
  * Distances are in letter heights, times in seconds.
  */
 
@@ -34,15 +34,15 @@ export const release = (index: number) => POP.start + index * POP.stagger
 /** When the middle of `count` letters, the first being number `first`, breaks the surface. The ripple starts then. */
 export const splash = (first: number, count: number) => release(first + (count - 1) / 2) + CROSS
 
-/** The ripple: a short train of crests that runs out from the name, thins as it spreads and dies away. */
-export const WAVE = { speed: 6, k: 2.3, width: 1.3, life: 3, near: 12, size: 0.3 }
+/** The ripple: one long, slow swell that runs out from the name. It keeps its strength as far as the sloop, then dies away. */
+export const WAVE = { speed: 4.4, k: 0.4, width: 4.6, life: 10, near: 60, size: 0.5 }
 
 /** Height of the ripple at a distance from the name, and how steeply the surface rises along the way out. */
 export function ring(distance: number, age: number): [height: number, slope: number] {
   if (age <= 0) return [0, 0]
   const s = distance - WAVE.speed * age
   const envelope = Math.exp(-((s / WAVE.width) ** 2))
-  const fall = Math.exp(-age / WAVE.life) / Math.sqrt(1 + distance / WAVE.near)
+  const fall = Math.exp(-((age / WAVE.life) ** 2)) / Math.sqrt(1 + distance / WAVE.near)
   const height = envelope * Math.cos(WAVE.k * s)
   const slope = envelope * ((-2 * s * Math.cos(WAVE.k * s)) / WAVE.width ** 2 - WAVE.k * Math.sin(WAVE.k * s))
   return [fall * height, fall * (slope - height / (2 * (WAVE.near + distance)))]
@@ -64,7 +64,7 @@ export function surface(x: number, z: number, since: number, rows: readonly Row[
   let [y, dx, dz] = [0, 0, 0]
   for (const row of rows) {
     const age = since - row.start
-    if (age <= 0 || age > WAVE.life * 5) continue
+    if (age <= 0 || age > WAVE.life * 3) continue
     const out = [x < row.left ? x - row.left : x > row.right ? x - row.right : 0, z - row.z] as const
     const distance = Math.hypot(...out)
     const [height, slope] = ring(distance, age)
@@ -77,8 +77,8 @@ export function surface(x: number, z: number, since: number, rows: readonly Row[
   return { y, dx, dz }
 }
 
-/** A boat is a lightly damped pendulum. The ripple sets it swinging, and it keeps rocking for a few seconds after the crests have passed. */
-export const ROCK = { omega: 3.2, zeta: 0.12, gain: 45, window: 9 }
+/** A boat is a damped pendulum with a period of about four seconds. The swell sets it rocking, and it keeps rocking a while after the swell has passed. */
+export const ROCK = { omega: 1.7, zeta: 0.25, gain: 2.5, window: 12 }
 
 const sink = ROCK.zeta * ROCK.omega
 const swing = ROCK.omega * Math.sqrt(1 - ROCK.zeta ** 2)

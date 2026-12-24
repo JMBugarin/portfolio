@@ -11,6 +11,8 @@ const WAVES = 18
 const LONG = 6
 const BUOYS = 13
 const ROWS = 2
+/** The short ripples that ride on the swell, their height against its own. */
+const RIPPLE = { k: 2.3, width: 2, size: 0.35 }
 const glsl = (value: number) => (Number.isInteger(value) ? `${value}.` : String(Number(value.toFixed(5))))
 
 // Direction in degrees from +x, wavelength, height. The first ones carry the letters, the rest only bend the light.
@@ -297,15 +299,10 @@ uniform sampler2D uMirror, uCoast;
 uniform vec2 uSize;
 out vec4 color;
 
-// The ripple the name sends over the water as it comes out of the sea, as motion.ts has it.
-vec2 ring(float r, float age) {
-  float s = r - ${glsl(WAVE.speed)} * age;
-  float envelope = exp(-s * s / ${glsl(WAVE.width ** 2)});
-  float fall = exp(-age / ${glsl(WAVE.life)}) / sqrt(1. + r / ${glsl(WAVE.near)});
-  float c = cos(${glsl(WAVE.k)} * s), n = sin(${glsl(WAVE.k)} * s);
-  float height = envelope * c;
-  float slope = envelope * (-2. * s * c / ${glsl(WAVE.width ** 2)} - ${glsl(WAVE.k)} * n);
-  return fall * vec2(height, slope - height / (2. * (${glsl(WAVE.near)} + r)));
+// Height and slope of a group of waves, at a distance s from its middle.
+vec2 train(float s, float k, float width) {
+  float c = cos(k * s), n = sin(k * s), w = width * width;
+  return exp(-s * s / w) * vec2(c, -2. * s * c / w - k * n);
 }
 void main() {
   vec3 to = uEye - vAt;
@@ -338,16 +335,19 @@ void main() {
       if (hit > 0.) foam += uPush[i] * exp(-hit * 2.8) * smoothstep(.9, .1, r) * .7;
     }
   }
-  // Then the whole name sends one ripple out, front and back.
+  // Then the whole name sends one swell out, front and back, as motion.ts has it. Short ripples ride on it and carry its foam. The boat is too heavy to feel those.
   for (int j = 0; j < ${ROWS}; j++) {
     vec4 row = uRow[j];
     if (row.w <= 0.) continue;
     vec2 q = vec2(vAt.x < row.x ? vAt.x - row.x : (vAt.x > row.y ? vAt.x - row.y : 0.), vAt.z - row.z);
-    float r = length(q);
-    if (abs(r - ${glsl(WAVE.speed)} * row.w) > ${glsl(3.2 * WAVE.width)}) continue;
-    vec2 wave = ring(r, row.w);
-    slope += q / max(r, .02) * wave.y * uPulse[j];
-    foam += max(wave.x, 0.) * uPulse[j] * 1.4;
+    float r = length(q), s = r - ${glsl(WAVE.speed)} * row.w;
+    if (abs(s) > ${glsl(3.2 * WAVE.width)}) continue;
+    vec2 away = q / max(r, .02);
+    float tall = exp(-row.w * row.w / ${glsl(WAVE.life ** 2)}) / sqrt(1. + r / ${glsl(WAVE.near)}) * uPulse[j];
+    float keep = exp(-.3 * ${glsl(RIPPLE.k ** 2)} * dot(away * foot, away * foot));
+    vec2 crests = train(s, ${glsl(RIPPLE.k)}, ${glsl(RIPPLE.width)}) * ${glsl(RIPPLE.size)} * keep;
+    slope += away * tall * (train(s, ${glsl(WAVE.k)}, ${glsl(WAVE.width)}).y + crests.y);
+    foam += tall * max(crests.x, 0.) * 2.;
   }
   // The sea breaks on the point.
   vec2 map = (vAt.xz - uShore.xy) / uShore.zw;
@@ -429,7 +429,7 @@ const shots = {
     sun: [0.055, 0.082],
     moon: [0.175, 0.175],
     boat: { x: 0.6, z: -17, scale: 1.4 },
-    ripple: 0.65,
+    ripple: 0.8,
   },
   tall: {
     frame: { across: 0.325, horizon: 0.58 },
@@ -443,7 +443,7 @@ const shots = {
     sun: [-0.02, 0.064],
     moon: [-0.1, 0.082],
     boat: { x: -3.5, z: -17, scale: 1.1 },
-    ripple: 0.28,
+    ripple: 0.35,
   },
 } satisfies Record<string, Shot>
 
