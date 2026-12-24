@@ -47,7 +47,7 @@ test.describe('the name coming out of the sea', () => {
 test.describe('the ripple', () => {
   const name: Row = { left: -7.7, right: 7.7, z: 0, size: WAVE.size * 0.8, start: splash(0, LETTERS) }
   const full: Row = { ...name, size: WAVE.size }
-  const boat = { x: -2, z: -28 }
+  const boat = { x: -7.2, z: -28 }
   const lean = (since: number) => {
     const { dx, dz } = surface(boat.x, boat.z, since, [name])
     return Math.hypot(dx, dz)

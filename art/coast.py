@@ -396,8 +396,8 @@ def track(x):
 
 def sand_and_wall(parts, low, high):
     profile = [(-2.7, -.2), (-1.9, .1), (-.42, .17), (3.4, .17)]
-    verts = [(x, y, z - drop) for x, drop in ((low, 0), (high, 0), (high + 3, .4)) for y, z in profile]
-    parts.append(paint(smooth(solid('beach', verts, [(k, k + 4, k + 5, k + 1) for k in (0, 1, 2, 4, 5, 6)]), 60), '#f3e3c3'))
+    verts = [(x, y, z - drop) for x, drop in ((low - 3, .4), (low, 0), (high, 0), (high + 3, .4)) for y, z in profile]
+    parts.append(paint(smooth(solid('beach', verts, [(k, k + 4, k + 5, k + 1) for k in range(11) if k % 4 < 3]), 60), '#f3e3c3'))
     parts.append(box('wall', (high - low, .5, DECK - .12), place((low + high) / 2, -.17, (DECK + .12) / 2), '#7f9fa0', .02))
     parts.append(box('deck', (high - low, 3.8, .1), place((low + high) / 2, 1.5, DECK - .05), '#ece0c6', .02))
     posts = [((x, -.38, DECK), (x, -.38, DECK + .36), .022) for x in np.arange(low + .2, high, .55)]
@@ -574,8 +574,8 @@ def logger(parts, x0):
 
 
 def rise(x, y):
-    """How high the wooded ground behind the Boardwalk stands. At the east end it runs down into the water."""
-    end = min(1, (42 - x) / 6)
+    """How high the wooded ground behind the Boardwalk stands. At both ends it runs down into the water."""
+    end = min(1, (x + 2) / 6, (42 - x) / 6)
     return -.1 + (.55 + (y - 3) * .42 + .35 * fractal(x * .22, y * .22, 5) * min(1, (y - 3) / 2)) * end * end * (3 - 2 * end)
 
 
@@ -595,12 +595,13 @@ def hill(low, high):
 
 
 def crown(rng, at, size):
-    """A eucalyptus: a round crown in soft sage."""
+    """A eucalyptus: a round crown in soft sage, made of clumps of leaves."""
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1)
     seed = rng.uniform(0, 99)
     for v in bm.verts:
-        p = v.co * (1 + .17 * fractal(*(v.co * 1.8 + Vector((seed, 0, 0)))) + .05 * fractal(*(v.co * 5 + Vector((0, seed, 0)))))
+        clump = abs(noise.noise(v.co * 2.6 + Vector((0, seed, 0))))
+        p = v.co * (.9 + .17 * fractal(*(v.co * 1.8 + Vector((seed, 0, 0)))) + .42 * clump)
         v.co = Vector(at) + Vector((p.x * size * 1.25, p.y * size, p.z * size * (.85 if p.z > 0 else .55)))
     tone = rng.random()
 
@@ -994,7 +995,7 @@ def main():
     coast = join_baked([land, tower, openings])
     foam = shoreline(coast)
     cull(coast, [(-9.2, -40, 2.5), (-9.2, -40, 2.9), (-12, -40, 3.1), (-9.2, -44, 4.5), (-4.4, -38, 4.4), (-4.4, -42, 6), (0, -38, 4.4), (-6, -40, 2.7)])
-    cull(fair, [(17, -72, 2.5), (17, -72, 2.9), (24, -72, 3), (11, -72, 3), (17, -76, 4.5), (16, -66, 4.4)])
+    cull(fair, [(10, -65, 1.4), (10.6, -65, 1.6), (10, -67, 2.4), (11.8, -75, 2.8), (11.6, -75, 3), (11.8, -78, 4)])
     models = {**{c: (o, 2, 1023) for c, o in glyphs.items()}, 'coast': (coast, 48, 4095), 'boardwalk': (fair, 32, 2047), 'wheel': (ring, 4, 511), 'gondola': (seat, 2, 255), 'sloop': (boat, 4, 1023), 'gull': (bird, 2, 511)}
     vertices, indices, parts, base, first = [], [], {}, 0, 0
     for name, (o, scale, steps) in models.items():
