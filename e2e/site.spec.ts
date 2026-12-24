@@ -1,7 +1,8 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import sharp from 'sharp'
 
-const projects = ['pacer', 'tilelens', 'classmap', 'classmap-transit', 'internship-radar', 'parity']
+/** Newest first, by the day of each repository's first commit. */
+const projects = ['internship-radar', 'parity', 'classmap-transit', 'pacer', 'tilelens', 'classmap']
 const pages = ['/', ...projects.map((id) => `/projects/${id}/`)]
 const phone = { width: 390, height: 844 }
 const picture = /^My name in marquee letters/
@@ -11,7 +12,7 @@ const theme = (page: Page) => page.getByRole('banner').getByRole('button')
 /** Whether the projects are still behind the blur. */
 const veiled = (page: Page) => page.locator('#projects li').first().evaluate((card) => getComputedStyle(card).filter !== 'none')
 
-test('lists the public projects in order, on matching cards', async ({ page }) => {
+test('lists the public projects newest first, on matching cards', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Joshua Bugarin')
   const cards = page.locator('.cards li')
@@ -20,8 +21,10 @@ test('lists the public projects in order, on matching cards', async ({ page }) =
   )
   const sizes = await cards.evaluateAll((all) => all.map((card) => `${card.clientWidth}x${card.clientHeight}`))
   expect(new Set(sizes).size).toBe(1)
+  const months = await cards.locator('.stack').evaluateAll((all) => all.map((el) => new Date(`1 ${el.textContent!.split(' · ')[0]} UTC`).getTime()))
+  expect(months.every((time, i) => i === 0 || time <= months[i - 1]!)).toBe(true)
   await cards.nth(2).click({ position: { x: 40, y: 40 } })
-  await expect(page).toHaveURL(/\/projects\/classmap\/$/)
+  await expect(page).toHaveURL(/\/projects\/classmap-transit\/$/)
 })
 
 test('the same drawing of me is the icon, the portrait and the favicon, and it blinks', async ({ page }) => {
@@ -39,7 +42,7 @@ test('the same drawing of me is the icon, the portrait and the favicon, and it b
 
 test('the projects come into focus on the first scroll', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeInViewport()
+  await expect(page.getByRole('heading', { name: 'Latest work' })).toBeInViewport()
   expect(await veiled(page)).toBe(true)
   await page.mouse.move(640, 200)
   await page.mouse.wheel(0, 60)
@@ -51,7 +54,7 @@ test('section links bring projects into focus when the page cannot scroll', asyn
   await page.goto('/')
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
   expect(await veiled(page)).toBe(true)
-  await page.getByRole('banner').getByRole('link', { name: 'Projects' }).click()
+  await page.getByRole('banner').getByRole('link', { name: 'Latest work' }).click()
   await expect(page).toHaveURL(/#projects$/)
   await expect.poll(() => veiled(page)).toBe(false)
 
@@ -80,15 +83,16 @@ test('the projects come into focus for the pointer and the keyboard', async ({ p
   await expect.poll(() => veiled(page)).toBe(false)
 })
 
-test('one click leads from the name to the projects, and from any page back to them', async ({ page }) => {
+test('one click leads from the name to the latest work, and from any page back to it', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('main').getByRole('link', { name: 'See my projects' }).click()
+  await expect(page.getByRole('main').getByRole('link', { name: 'See my projects' })).toHaveCount(0)
+  await page.getByRole('main').getByRole('link', { name: 'Latest work' }).click()
   await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
   await expect.poll(() => veiled(page)).toBe(false)
 
   await page.goto('/projects/parity/')
   await expect(page.locator('.onward .cards li')).toHaveCount(3)
-  await page.getByRole('banner').getByRole('link', { name: 'Projects' }).click()
+  await page.getByRole('banner').getByRole('link', { name: 'Latest work' }).click()
   await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
   await expect.poll(() => veiled(page)).toBe(false)
 })

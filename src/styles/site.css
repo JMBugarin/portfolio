@@ -201,6 +201,7 @@ footer {
 .nav nav a {
   padding: 0.6rem clamp(0.3rem, 1vw, 0.6rem);
   text-decoration-color: transparent;
+  white-space: nowrap;
 }
 .nav nav a:hover {
   text-decoration-color: currentColor;
@@ -742,14 +743,19 @@ footer {
     aspect-ratio: 65 / 100;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 440px) {
   .brand svg {
     width: 3rem;
     height: 3rem;
   }
-  .nav nav .chip {
-    padding-inline: 0.875rem;
+  .nav {
+    font-size: 0.9375rem;
   }
+  .nav nav .chip {
+    padding-inline: 0.75rem;
+  }
+}
+@media (max-width: 380px) {
   .button {
     padding-inline: 1.125rem;
   }
@@ -763,8 +769,12 @@ footer {
   }
   .nav {
     gap: 0;
+    font-size: 0.875rem;
   }
-  .nav,
+  .brand svg {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
   .button {
     font-size: 1rem;
   }

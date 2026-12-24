@@ -1,6 +1,6 @@
 ---
 title: Classmap
-order: 3
+started: 2026-10-07
 tint: ['#dfe8d3', '#3e5049']
 summary: Puts a class schedule on the campus map, with directions to the door nearest each room.
 description: Puts a UC Santa Cruz class schedule on a campus map, with walking and bus directions that end at the door nearest each classroom.

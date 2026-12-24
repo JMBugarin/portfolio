@@ -1,6 +1,6 @@
 ---
 title: Parity
-order: 6
+started: 2026-11-21
 tint: ['#d3e3ee', '#354a66']
 summary: A gateway that will carry a streaming reply on when its server dies. Still being built.
 description: A gateway for vLLM, still being built. When the server behind a streaming reply dies, it will carry the reply on from another one without losing or repeating a token.

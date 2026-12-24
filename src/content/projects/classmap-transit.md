@@ -1,6 +1,6 @@
 ---
 title: Classmap Transit
-order: 4
+started: 2026-11-15
 tint: ['#cde4e2', '#32505a']
 summary: "The Go service behind Classmap's live buses. It also says how fresh its data is."
 description: The Go service behind Classmap's live buses. It takes in Santa Cruz METRO's realtime feed, keeps it in PostgreSQL and says how fresh its bus data is.

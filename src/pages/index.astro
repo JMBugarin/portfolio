@@ -1,12 +1,12 @@
 ---
-import { getCollection } from 'astro:content'
 import Cards from '../components/Cards.astro'
 import Hero from '../components/Hero.astro'
 import Portrait from '../components/Portrait.astro'
+import { newestFirst } from '../data/projects'
 import { href, site } from '../data/site'
 import Base from '../layouts/Base.astro'
 
-const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order)
+const projects = await newestFirst()
 const person = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -23,7 +23,7 @@ const person = {
   <Hero />
 
   <section class="wrap" id="projects" aria-labelledby="projects-title">
-    <h2 id="projects-title">Projects</h2>
+    <h2 id="projects-title">Latest work</h2>
     <Cards projects={projects} />
   </section>
 

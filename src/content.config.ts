@@ -17,7 +17,8 @@ const projects = defineCollection({
   loader: glob({ pattern: '*.md', base: './src/content/projects' }),
   schema: z.object({
     title: z.string(),
-    order: z.number(),
+    /** The day of the repository's first commit. The newest project comes first. */
+    started: z.coerce.date(),
     /** Its pale colour, by day and by night. */
     tint: z.tuple([z.string(), z.string()]),
     /** The line on the project's card. */

@@ -1,6 +1,7 @@
 ---
 import type { ImageMetadata } from 'astro'
 import type { CollectionEntry } from 'astro:content'
+import { month } from '../data/projects'
 import { href } from '../data/site'
 
 interface Props {
@@ -12,7 +13,7 @@ const pictures = import.meta.glob<ImageMetadata>('../assets/cards/*.avif', { eag
 
 <ul class="cards">
   {
-    projects.map(({ id, data: { title, summary, stack, tint } }) => {
+    projects.map(({ id, data: { title, summary, stack, tint, started } }) => {
       const picture = pictures[`../assets/cards/${id}.avif`]!
       return (
         <li style={`--tint: light-dark(${tint.join()})`}>
@@ -23,7 +24,7 @@ const pictures = import.meta.glob<ImageMetadata>('../assets/cards/*.avif', { eag
             <a href={href(`projects/${id}/`)}>{title}</a>
           </h3>
           <p>{summary}</p>
-          <p class="stack">{stack.slice(0, 3).join(' · ')}</p>
+          <p class="stack">{[month(started), ...stack.slice(0, 3)].join(' · ')}</p>
         </li>
       )
     })

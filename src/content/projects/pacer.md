@@ -1,6 +1,6 @@
 ---
 title: Pacer
-order: 1
+started: 2026-11-03
 tint: ['#f5ddd2', '#57464b']
 summary: A learned cache policy for LLM servers. It beat the best tuned heuristic in 13 of 16 setups.
 description: Decides what to throw out when an LLM server's prefix cache fills up. A small LightGBM model predicts which blocks won't be needed again, and Pacer drops those first.

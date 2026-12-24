@@ -1,12 +1,13 @@
 ---
-import { getCollection, render } from 'astro:content'
+import { render } from 'astro:content'
 import Cards from '../../components/Cards.astro'
 import MediaFigure from '../../components/MediaFigure.astro'
+import { newestFirst } from '../../data/projects'
 import { href, site } from '../../data/site'
 import Base from '../../layouts/Base.astro'
 
 export async function getStaticPaths() {
-  const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order)
+  const projects = await newestFirst()
   return projects.map((project, i) => ({ params: { id: project.id }, props: { project, total: projects.length, others: [...projects, ...projects].slice(i + 1, i + 4) } }))
 }
 

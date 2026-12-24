@@ -1,6 +1,6 @@
 ---
 title: TileLens
-order: 2
+started: 2026-10-21
 tint: ['#f7e8c8', '#534e47']
 summary: Reads a word-game board off the screen and draws the best plays on top of it.
 description: Reads a word-game board off the screen and draws the best plays on top of it. Everything runs on the laptop, with no network requests.
