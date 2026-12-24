@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content'
 import Cards from '../components/Cards.astro'
 import Hero from '../components/Hero.astro'
+import Portrait from '../components/Portrait.astro'
 import { href, site } from '../data/site'
 import Base from '../layouts/Base.astro'
 
@@ -28,7 +29,7 @@ const person = {
 
   <section class="wrap" id="about" aria-labelledby="about-title">
     <div class="split">
-      <img class="portrait" src={href('favicon.svg')} alt="A drawing of me with messy dark hair and glasses, in front of the sea" width="320" height="320" loading="lazy" />
+      <Portrait uid="about" class="portrait" label="A drawing of me with messy dark hair and glasses, in front of the sea" />
       <div>
         <h2 id="about-title">About</h2>
         <p class="lead">

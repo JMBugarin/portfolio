@@ -226,13 +226,13 @@ footer {
   font-variation-settings: 'SOFT' 100;
   text-decoration: none;
 }
-.brand img {
+.brand svg {
   flex: none;
   width: 3.5rem;
   height: 3.5rem;
   transition: rotate 0.5s var(--out);
 }
-.brand:hover img {
+.brand:hover svg {
   rotate: -8deg;
 }
 .theme {
@@ -466,6 +466,7 @@ footer {
 .portrait {
   width: min(100%, 17.5rem);
   margin-left: -0.875rem;
+  overflow: visible;
 }
 .facts {
   display: grid;
@@ -742,7 +743,7 @@ footer {
   }
 }
 @media (max-width: 380px) {
-  .brand img {
+  .brand svg {
     width: 3rem;
     height: 3rem;
   }

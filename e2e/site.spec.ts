@@ -24,6 +24,19 @@ test('lists the public projects in order, on matching cards', async ({ page }) =
   await expect(page).toHaveURL(/\/projects\/classmap\/$/)
 })
 
+test('the same drawing of me is the icon, the portrait and the favicon, and it blinks', async ({ page }) => {
+  await page.goto('/')
+  const hair = 'path[fill="#2a1e19"]'
+  const [brand, about] = [page.locator('.brand svg'), page.getByRole('img', { name: /messy dark hair and glasses/ })]
+  await expect(about).toHaveCount(1)
+  const drawn = await Promise.all([brand, about].map((svg) => svg.locator(hair).first().getAttribute('d')))
+  expect(drawn[0]).toBeTruthy()
+  expect(drawn[0]).toBe(drawn[1])
+  expect((await (await page.request.get('/favicon.svg')).text()).includes(drawn[0]!)).toBe(true)
+  for (const svg of [brand, about]) expect(await svg.locator('.eyes').evaluate((eyes) => getComputedStyle(eyes).animationName)).not.toBe('none')
+  await expect(brand).toHaveAttribute('aria-hidden', 'true')
+})
+
 test('the projects come into focus on the first scroll', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Projects' })).toBeInViewport()
