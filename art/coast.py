@@ -241,7 +241,7 @@ class Rubble:
         self.keep(first, CONCRETE * tone, seed, True)
 
     def lay(self, rng, x, y, size, tumbled=.3, sink=.08, tone=1., wedge=True, roam=.3, ceiling=9.):
-        """Drops a jack at x, y until it rests on what is below. Of several tries, the one with the fewest legs hanging in the air wins, and any gap left under a leg gets a stone."""
+        """Drops a jack at x, y until it rests on what is below. Of several tries, the one with the fewest legs hanging in the air that stays below `ceiling` wins, and any gap left under a leg gets a stone."""
         best = None
         for k in range(36):
             px, py = x + rng.gauss(0, roam) * min(1, k / 8), y + rng.gauss(0, roam) * min(1, k / 8)
@@ -254,8 +254,9 @@ class Rubble:
                     tip = [o for j, s, o in spots if j == i and s == 1][0]
                     hang = max(hang, z + tip.z - self.under(px + tip.x, py + tip.y))
             crowd = max([0] + [.9 * size - (Vector((px, py, z)) - h).length for h in self.hubs])
+            top = z + max(d.z * length + end * math.sqrt(1 - d.z * d.z) for d, length, end, _ in legs)
             clear = any(DOORWAY[0] < px + o.x < DOORWAY[1] and py + o.y < -.3 for _, _, o in spots)
-            score = hang + 3 * crowd + 3 * max(0, z - ceiling) + 5 * clear
+            score = hang + 3 * crowd + 3 * max(0, top - ceiling) + 5 * clear
             if best is None or score < best[0]:
                 best = score, legs, spots, Vector((px, py, z))
             if score < .12:
@@ -267,10 +268,10 @@ class Rubble:
                     continue
                 tip = at + [o for j, s, o in spots if j == i and s == 1][0]
                 below = self.under(tip.x, tip.y)
-                if .14 < tip.z - below < .55:
-                    height = tip.z - below + .2
+                if .09 < tip.z - below < .35:
+                    height = tip.z - below + .12
                     top = height / 2 / .85
-                    wide = max(.28, 1.2 * top)
+                    wide = max(.18, 1.2 * top)
                     lean = Vector((rng.gauss(0, .2), rng.gauss(0, .2), 1)).normalized()
                     self.stone(rng, (wide, wide * .9, top), Vector((tip.x, tip.y, below - .12 + height / 2)), lean, rng.choice(STONES))
         self.jack_at(rng, at, legs, tone * rng.uniform(.94, 1.04))
@@ -296,16 +297,17 @@ def jetty():
     pile.riprap(rng)
     pile.settle()
     # A few jacks on the face the viewer sees, wedged among the stone
-    for s, off, size in ((4.6, 1.15, .7), (8.2, 1.4, .74), (11.4, 1.1, .68), (15, 1.3, .72)):
+    for s, off, size in ((4.6, 1.15, .42), (8.2, 1.4, .44), (11.4, 1.1, .4), (15, 1.3, .42)):
         p = START + ALONG * s + FRONT * (walk(s) + off)
-        pile.lay(rng, p.x, p.y, size, tumbled=.3, sink=.14, tone=.97)
-    # A heap on the end of the ledge, where the sea comes over: a low layer, then a few more on top
-    for x, y, size, height in ((-2.4, -1.9, .78, .55), (-3.6, -1.4, .76, .55), (-3.0, -.4, .74, .55), (-4.1, -.2, .72, .55), (-2.2, .2, .7, .55), (-2.8, -1.2, .74, 1.0), (-3.6, -.7, .72, 1.0), (-3.0, -.9, .7, 1.4)):
-        pile.lay(rng, x, y, size, tumbled=.35, roam=.5, ceiling=LEDGE + height)
-    # And a few behind the crest, whose tops rise over it as they do in the photographs
-    for s, off in ((5.6, .5), (8.9, .7), (11.7, .4), (15.2, .6), (18.5, .5)):
+        pile.lay(rng, p.x, p.y, size, tumbled=.3, sink=.09, tone=.97)
+    # A heap round the end of the ledge that runs down into the sea: how far round from the end, towards the viewer, how far out, and how far it may rise over the walk
+    for angle, off, size, over in ((-30, .45, .42, .3), (8, .4, .44, .4), (42, .45, .42, .34), (-12, 1.05, .43, 0), (24, 1.0, .42, -.05), (56, 1.05, .4, -.1), (6, 1.6, .4, -.45)):
+        a, d = math.radians(angle), walk(0) + off
+        pile.lay(rng, START.x - d * math.cos(a), START.y - d * math.sin(a), size, tumbled=.6, roam=.25, ceiling=LEDGE + over)
+    # And a few down the far side, whose tips just show over the crest as they do in the photographs
+    for s, off, over in ((5.2, .6, .34), (7.4, .75, .22), (10.3, .55, .36), (12.6, .8, .2), (15.4, .6, .32), (18.3, .7, .26)):
         p = START + ALONG * s - FRONT * (walk(s) + off)
-        pile.lay(rng, p.x, p.y, .84, tumbled=.3, sink=.05, wedge=False)
+        pile.lay(rng, p.x, p.y, .48, tumbled=.5, sink=.05, wedge=False, ceiling=LEDGE + over)
     print('JETTY', len(pile.bm.verts), 'vertices')
     return pile.finish()
 
@@ -752,7 +754,7 @@ def sloop():
         band = (np.abs(co[:, 2] - 1.75) < .13) | (np.abs(co[:, 2] - 1.35) < .07)
         return mix(np.tile(rgb('#fdf6e8'), (len(co), 1)), rgb('#e39a82'), band.astype(float))
 
-    parts.append(sail('main', (.18, 0, .8), (-1.08, .1, .76), (.2, 0, 3.66), .17, stripes, 26))
+    parts.append(sail('main', (.18, 0, .8), (-1.08, .1, .76), (.2, 0, 3.66), .17, stripes, 64))
     parts.append(sail('jib', (1.42, 0, .62), (.05, .16, .74), (.26, 0, 3.2), .15, '#fdf6e8'))
     flag = solid('pennant', [(.22, 0, 3.75), (.22, 0, 3.6), (-.2, .02, 3.68)], [(0, 1, 2), (2, 1, 0)])
     parts.append(sway(paint(flag, '#e39a82'), lambda p: max(0, .22 - p.x)))
