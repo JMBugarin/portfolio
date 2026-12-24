@@ -42,7 +42,7 @@ test('the same drawing of me is the icon, the portrait and the favicon, and it b
 
 test('the projects come into focus on the first scroll', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Latest work' })).toBeInViewport()
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeInViewport()
   expect(await veiled(page)).toBe(true)
   await page.mouse.move(640, 200)
   await page.mouse.wheel(0, 60)
