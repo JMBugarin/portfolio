@@ -134,6 +134,26 @@ test('pausing during the arrival still leaves the whole name in view', async ({ 
   expect(name - water).toBeGreaterThan(25)
 })
 
+test('the bulbs are dark by day and lit by night', async ({ browser }) => {
+  const lit = async (colorScheme: 'light' | 'dark') => {
+    const page = await browser.newPage({ colorScheme })
+    await page.goto('/')
+    await expect(page.locator('.scene')).toHaveClass(/live/)
+    await page.waitForTimeout(3000)
+    const { data, info } = await sharp(await page.screenshot({ clip: { x: 110, y: 440, width: 1040, height: 85 } })).raw().toBuffer({ resolveWithObject: true })
+    await page.close()
+    let warm = 0
+    for (let i = 0; i < data.length; i += info.channels) {
+      const [red, green, blue] = [data[i]!, data[i + 1]!, data[i + 2]!]
+      if (red > 250 && red - green > 7 && green > 222 && blue > 180 && blue < 222) warm++
+    }
+    return warm
+  }
+  const [day, night] = await Promise.all([lit('light'), lit('dark')])
+  expect(day).toBeLessThan(20)
+  expect(night).toBeGreaterThan(200)
+})
+
 for (const paused of [false, true]) {
   test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
     const problems: string[] = []

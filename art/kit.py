@@ -266,7 +266,7 @@ def sign(char, loops):
     wall = faces[zone == 1]
     normal[zone == 1] = np.dstack((-out[wall][..., 0], np.full(wall.shape, -.25), -out[wall][..., 1]))
     normal /= np.linalg.norm(normal, axis=2)[..., None]
-    paints = np.array([[*rgb('#fbf1df'), GLOSS / 255], [*rgb('#cf7a62'), MATTE], [*rgb('#ffffff'), FACE / 255]])[zone]
+    paints = np.array([[*rgb('#fbf1df'), GLOSS / 255], [*rgb('#dd9581'), MATTE], [*rgb('#ffffff'), FACE / 255]])[zone]
     side_v, side_n, side_f, at = [], [], [], 0
     for loop in loops:
         for i, p in enumerate(loop):
@@ -280,7 +280,7 @@ def sign(char, loops):
     side_f, side_n = np.array(side_f), np.array(side_n)
     o = solid(char, np.concatenate((verts, side_v)), np.concatenate((faces, side_f + len(verts))))
     o.data.normals_split_custom_set(np.concatenate((normal.reshape(-1, 3), side_n[side_f].reshape(-1, 3))).tolist())
-    side = np.tile([*rgb('#c96f57'), GLOSS / 255], (len(side_f) * 3, 1))
+    side = np.tile([*rgb('#d88d79'), GLOSS / 255], (len(side_f) * 3, 1))
     layer = o.data.color_attributes.new('tint', 'FLOAT_COLOR', 'CORNER')
     layer.data.foreach_set('color', np.concatenate((np.repeat(paints, 3, 0), side)).astype(np.float32).ravel())
     return o

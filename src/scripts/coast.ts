@@ -49,8 +49,7 @@ const tones = {
   glow: ['#fff2d4', '#ffc894', '#33506a'],
   light: ['#fff1dc', '#ffc9a0', '#8fb0c8'],
   fill: ['#b0e0dd', '#a9b9c0', '#365a72'],
-  face: ['#ea8e74', '#e88b74', '#d98270'],
-  blush: ['#f3b888', '#f3b088', '#e3a37e'],
+  face: ['#f8b19b', '#f0a48f', '#d2917f'],
   page: ['#f6f3ec', '#8b9498', '#1a2230'],
 } satisfies Record<string, [string, string, string]>
 
@@ -220,7 +219,7 @@ void main() {
   float far = length(to);
   vec3 v = to / far;
   vec3 base = linear(vTint) * uTint;
-  if (vMaterial == 3) base = mix(BLUSH, FACE, smoothstep(.05, .95, above));
+  if (vMaterial == 3) base = FACE;
   float open = mix(vOpen, vOpen * vOpen, .35), gloss = vMaterial == 0 ? .03 : .3;
   vec3 sun = normalize(vec3(-.55, .6, .58));
   float wrap = max(dot(n, sun) * .62 + .38, 0.);
@@ -229,7 +228,7 @@ void main() {
   light += LIGHT * wrap * .82 * mix(.45, 1., open);
   light += BEAM * lit(vAt) * (max(dot(n, normalize(uLamp - vAt)), 0.) + .3) * .35 * open;
   vec3 c = base * light;
-  if (vMaterial == 3) c += base * BULB * uLit * (.12 + uNight * .8);
+  if (vMaterial == 3) c += base * BULB * uLit * .46;
   vec3 shine = reflect(-v, n);
   float edge = pow(1. - max(dot(n, v), 0.), 5.);
   c += gloss * (LIGHT * .55 * pow(max(dot(shine, sun), 0.), 26.) + (.04 + .7 * edge) * sky(normalize(shine * vec3(1, 1, -1)), .12)) * open;
@@ -253,18 +252,21 @@ void main() {
   float size = aBulb.w * uScale / 1000. / (-p.z * uLens.w);
   vCore = 1. / 5.5;
   gl_PointSize = 2. * 5.5 * max(size, .8);
-  p.z += .3 * uScale; // its glow spills over the rim
   gl_Position = project(p);
+  // Its glow spills over the rim, so it counts as nearer than it is.
+  p.z += .3 * uScale;
+  vec4 nearer = project(p);
+  gl_Position.z = nearer.z / nearer.w * gl_Position.w;
 }`
 
 const bulbFragment = /* glsl */ `${common}
 in float vLit, vCore;
-uniform vec3 uHue, uGlass;
+uniform vec3 uHue, uGlass, uOff; // the light, and the glass with and without it
 out vec4 color;
 void main() {
   float r = length(gl_PointCoord * 2. - 1.) / vCore;
   float core = smoothstep(1.2, .7, r), halo = exp(-r * .95) * smoothstep(5.5, 2.5, r);
-  vec3 glass = mix(uGlass * vec3(.93, .875, .83), uGlass, vLit);
+  vec3 glass = mix(uOff, uGlass, vLit);
   float glow = vLit * mix(.38, .85, uNight);
   color = vec4(glass * core + uHue * halo * glow * (1. - core), core);
 }`
@@ -617,7 +619,7 @@ const parts = new Map(Object.entries(model.parts))
 const bulbs = new Map(Object.entries(model.lights))
 const cars = ['#dd8871', '#8fb7b5', '#f0cf8c', '#c9b3cf', '#a9c08d', '#f3d3c8']
 const steady: [number, number, number] = [1, 1, 1]
-const [warm, green, warmGlass, greenGlass] = [[1, 0.74, 0.42], [0.5, 1, 0.8], [1, 0.96, 0.84], [0.85, 1, 0.93]].map((color) => new Float32Array(color))
+const [warm, green, warmGlass, greenGlass, offGlass, signGlass] = [[1, 0.74, 0.42], [0.5, 1, 0.8], [1, 0.96, 0.84], [0.85, 1, 0.93], [0.93, 0.84, 0.7], [0.98, 0.8, 0.72]].map((color) => new Float32Array(color))
 
 /** Where everything is at a moment. The scene arrives over the first few seconds. */
 function arrange(shot: Shot, time: number, since: number, night: number, across: number) {
@@ -646,10 +648,10 @@ function arrange(shot: Shot, time: number, since: number, night: number, across:
   const pushes = new Float32Array(BUOYS)
   letters.forEach(({ char, x, z, half, scale }, i) => {
     const { y, dx, dz } = swell(x, z, time)
-    // Each letter is let go from under the water, shoots out of it, drops back and settles, and its bulbs come on.
+    // Each letter is let go from under the water, shoots out of it, drops back and settles. Its bulbs come on at dusk, one letter after the other.
     const age = since - release(i)
     const sway = age > 0 ? Math.exp(-age * 3.2) * Math.sin(age * 7 + i) * 0.05 : 0
-    const on = clamp((age - 0.6) * 3) * (age < 1.4 && Math.sin(age * 60) > 0.4 ? 0.3 : 1)
+    const on = clamp((age - 0.6) * 3) * (age < 1.4 && Math.sin(age * 60) > 0.4 ? 0.3 : 1) * clamp((night * 1.9 - 0.75 - i * 0.04) * 6)
     const flick = loose?.letter === i ? ([-0.03, 0, 0.03].map((shift) => brightness(loose, since + shift)) as [number, number, number]) : undefined
     things.push({
       part: char,
@@ -854,6 +856,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
         // The lamp is green, like the real light. The signs are warm.
         gl.uniform3fv(pass.bulb.at.uHue!, thing.part === 'coast' ? green : warm)
         gl.uniform3fv(pass.bulb.at.uGlass!, thing.part === 'coast' ? greenGlass : warmGlass)
+        gl.uniform3fv(pass.bulb.at.uOff!, thing.part.length === 1 ? signGlass : offGlass)
         gl.drawArrays(gl.POINTS, some.first, some.count)
       }
       gl.depthMask(true)
