@@ -241,12 +241,14 @@ test('low tide uncovers the jetty', { tag: '@firefox' }, async ({ browser }) => 
 
 /** Where the pointer finds something it can take hold of, along a line across the picture. */
 async function find(page: Page, cursor: string, y: number) {
-  const canvas = page.locator('.scene canvas')
-  const found: number[] = []
-  for (let x = 10; x < 1280; x += 20) {
-    await page.mouse.move(x, y)
-    if ((await canvas.evaluate((el) => el.style.cursor)) === cursor) found.push(x)
-  }
+  const found = await page.locator('.scene canvas').evaluate(
+    (el, { cursor, y }) =>
+      Array.from({ length: 64 }, (_, i) => 10 + i * 20).filter((clientX) => {
+        el.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: y }))
+        return el.style.cursor === cursor
+      }),
+    { cursor, y },
+  )
   expect(found.length, cursor).toBeGreaterThan(1)
   return (found[0]! + found.at(-1)!) / 2
 }
