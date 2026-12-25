@@ -57,8 +57,8 @@ test.describe('the sea', () => {
     expect(seaOf(tide(0.862)).tide).toBeCloseTo(0, 9)
   })
 
-  test('keeps the real period, and grows with the real waves', () => {
-    expect(seaOf(waves(2, 17)).period).toBe(17)
+  test('keeps the real period from 5 to 22 seconds, and grows with the real waves', () => {
+    expect([3, 5, 17, 22, 24].map((period) => seaOf(waves(2, period)).period)).toEqual([5, 5, 17, 22, 22])
     expect(seaOf(waves(2, 17)).length).toBeGreaterThan(seaOf(waves(2, 9)).length)
     expect(seaOf(waves(3, 13)).height).toBeGreaterThan(seaOf(waves(1, 13)).height)
     expect(seaOf(tide(2)).tide).toBeGreaterThan(seaOf(tide(0)).tide)

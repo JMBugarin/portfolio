@@ -12,7 +12,7 @@ It is a static Astro 7 site. The scene is plain WebGL2 with no 3D library, and P
 npm install
 npm run dev
 npm run build    # type check, then static build
-npm run e2e      # Playwright against the built site, needs Chrome
+npm run e2e      # Playwright against the built site, needs Chrome and Playwright's Firefox
 ```
 
 ## Where things are
@@ -57,7 +57,7 @@ A still picture stands in for visitors who prefer reduced motion, have no WebGL2
 
 `sea/` is a Go service with no dependencies. It reads the buoy about every ten minutes and the gauge about every six, keeps the last good answers in memory and serves both as one short JSON document. The page can't read the buoy by itself, because NOAA sends that file without a CORS header. If the buoy goes quiet, the answer carries the age of its last reading, and after a day it is left out. If the gauge goes quiet, the service works out the level from NOAA's predicted tides. [`sea/README.md`](sea/README.md) has the rest.
 
-`sea.ts` puts the answer into the scene's units. The swell keeps its real period and direction. Its length grows with the period and its height with the real height, at about a quarter of life size, and it may never get steep enough to tip a letter over. The tide moves the jetty instead of the water, so the name stays where it is in the window. A new reading takes eight seconds to arrive: the old swell lies down, the new one gets up, and the tide creeps over.
+`sea.ts` puts the answer into the scene's units. The swell keeps its real direction, and its real period as long as that is between 5 and 22 seconds. Its length grows with the period and its height with the real height, at about a quarter of life size, and it may never get steep enough to tip a letter over. The tide moves the jetty instead of the water, so the name stays where it is in the window. A new reading takes eight seconds to arrive: the old swell lies down, the new one gets up, and the tide creeps over.
 
 Without an answer, or with one that is out of date, the scene shows a calm day and says nothing about the bay. The tests answer in place of the service, so none of them depends on the weather.
 
