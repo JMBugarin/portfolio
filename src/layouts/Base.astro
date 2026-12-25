@@ -22,6 +22,14 @@ const absolute = (path: string) => new URL(path, Astro.site).href
 <html lang="en" style={`--bar: light-dark(${bars.join(', ')})`}>
   <head>
     <meta charset="utf-8" />
+    {/* From the stylesheet this comes too late for Chrome, which then skips the fade and logs an error. */}
+    <style is:inline>
+      @media (prefers-reduced-motion: no-preference) {
+        @view-transition {
+          navigation: auto;
+        }
+      }
+    </style>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />

@@ -93,6 +93,20 @@ test('the scene arrives on a fresh visit and is simply there on the way back', a
   await expect(page.locator('html')).not.toHaveClass(/fresh/)
 })
 
+test('one page fades into the next', async ({ page }) => {
+  const problems: string[] = []
+  page.on('pageerror', (error) => problems.push(error.message))
+  await page.addInitScript(() => addEventListener('pagereveal', ({ viewTransition }) => (document.documentElement.dataset.fades = String(!!viewTransition))))
+  await page.goto('/')
+  for (const [link, title] of [['How I made this', /^How I made this/], ['About', /^Joshua Bugarin/], ['How I made this', /^How I made this/]] as const) {
+    await expect(page.locator('.scene')).toHaveClass(/live/)
+    await page.getByRole('link', { name: link, exact: true }).click()
+    await expect(page).toHaveTitle(title)
+    await expect(page.locator('html')).toHaveAttribute('data-fades', 'true')
+  }
+  expect(problems).toEqual([])
+})
+
 test('a reload at the top stays at the top', async ({ page }) => {
   for (const path of ['/projects/pacer/', '/']) {
     await page.goto(path)

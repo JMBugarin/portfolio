@@ -996,9 +996,6 @@ footer {
       rotate: -7deg;
     }
   }
-  @view-transition {
-    navigation: auto;
-  }
   .paused .sloop,
   .paused #contact::before,
   .paused #contact::after {
