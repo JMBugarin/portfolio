@@ -30,6 +30,8 @@ const projects = defineCollection({
     live: z.object({ label: z.string(), url: z.url() }).optional(),
     problem: z.string(),
     solution: z.string(),
+    /** A small diagram of it: blocks with arrows between them. A step can hold a few that happen side by side. */
+    flow: z.array(z.array(z.object({ name: z.string(), does: z.string().optional() }))).optional(),
     results: z.array(z.string()).min(1),
     struggles: z.array(z.object({ issue: z.string(), fix: z.string() })).default([]),
     next: z.array(z.string()).default([]),

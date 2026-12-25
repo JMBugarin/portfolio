@@ -11,6 +11,15 @@ stack: [Go, vLLM, Server-Sent Events, GitHub Actions]
 code: https://github.com/JMBugarin/parity
 problem: When a server dies halfway through a streaming reply, the reader is left with half an answer. Trying again starts from the beginning, and with sampling on, the second answer won't match the half already on screen. A load balancer can't help, because it doesn't know which tokens the reader has seen.
 solution: Parity will sit between the reader and several vLLM servers and keep the IDs of the tokens it has sent. After a failure it asks a healthy server to continue from exactly those tokens and joins the rest onto the same stream. So far I have pinned and checked the vLLM endpoints the gateway needs, and built the parts to test it with. The main one is detsim, a small deterministic engine that stands in for vLLM and fails on command.
+flow:
+  - - name: The reader
+      does: Will get one stream, with nothing lost or repeated.
+  - - name: Parity
+      does: Will keep the ID of every token it has sent.
+  - - name: Server A
+      does: Dies halfway through the reply.
+    - name: Server B
+      does: Will carry on from the last token sent.
 results:
   - "detsim can fail seven ways: a connection reset, an event cut in half, an early close, a stall, an error event, an abort, or a 503 before the first token."
   - "I checked the endpoints against vLLM v0.34.0, in its source and on a running server. The raw requests and streams are in the repo."

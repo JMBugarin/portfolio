@@ -1,6 +1,7 @@
 ---
 import { render } from 'astro:content'
 import Cards from '../../components/Cards.astro'
+import Flow from '../../components/Flow.astro'
 import MediaFigure from '../../components/MediaFigure.astro'
 import { newestFirst } from '../../data/projects'
 import { href, site } from '../../data/site'
@@ -12,7 +13,7 @@ export async function getStaticPaths() {
 }
 
 const { project, total, others } = Astro.props
-const { title, tint, description, stack, code, live, result, problem, solution, results, struggles, next, media } = project.data
+const { title, tint, description, stack, code, live, result, problem, solution, flow, results, struggles, next, media } = project.data
 const { Content } = await render(project)
 const inGroup = (group: string) => media.filter((item) => item.group === group)
 const demos = inGroup('demo')
@@ -58,6 +59,7 @@ const figures = inGroup('results')
         <p>{solution}</p>
         <p class="soft">Built with {stack.join(', ')}.</p>
       </div>
+      {flow && <Flow label="What it does, step by step" steps={flow} />}
     </section>
 
     {

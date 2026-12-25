@@ -11,6 +11,15 @@ stack: [Rust, Python, LightGBM, PyO3, MLX, GitHub Actions]
 code: https://github.com/JMBugarin/pacer
 problem: An LLM server keeps the computed state for repeated prompt prefixes (the KV cache) so the next request can skip that work. When the cache fills, something has to go. Throw out a block someone is about to ask for and the server does the work twice. Standard rules like LRU only look at recency, and know nothing about how chat, API, coding and reasoning traffic differ.
 solution: For every candidate block, Pacer asks whether it will be used again soon, and a small LightGBM model trained per workload answers. The policy samples 32 evictable blocks and drops the one least likely to return, at 49 to 230 ns per eviction. I tested it on four public Alibaba Qwen traces, on an hour of traffic the model never trained on, against nine heuristics. Five of them have settings, which I tuned on validation data.
+flow:
+  - - name: Make room
+      does: The cache is full and a new block has to go in.
+  - - name: Sample
+      does: Take 32 of the blocks that could go.
+  - - name: Score
+      does: A small model says how likely each one is to be used again soon.
+  - - name: Drop
+      does: The least likely one goes.
 results:
   - "Chat trace, 2% cache, held-out hour: LRU 24.36%, the ATC'25 policy 27.97%, Pacer 30.19%. The offline-optimal Belady policy reaches 55.16%."
   - "Better than the best tuned heuristic in 13 of 16 trace and size cells, tied in 3, worse in 0."

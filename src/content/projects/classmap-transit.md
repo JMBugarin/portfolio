@@ -14,6 +14,15 @@ live:
   url: https://jmbugarin.github.io/ucsc-campus-router-v2/
 problem: Classmap's web map could only show scheduled bus times, and students care about the bus that is actually coming. METRO publishes a live GTFS-Realtime feed, but a feed snapshot can arrive late, twice, out of order or malformed, and a worker that stalls mid-job could publish old data over new. The map also needs an honest answer when predictions are missing, instead of a blank list or a stale time shown as live.
 solution: A Go service polls the feed and accepts each capture, its fetch record and a job in one transaction. Workers claim jobs with leases and fencing tokens, so a worker whose lease expired can't publish. Late, duplicate, conflicting and future-dated snapshots are classified instead of applied, and the live pointer never moves backwards. Every answer about buses says whether its data is fresh, stale or unavailable, and departures fall back to the published schedule when predictions aren't fresh. Replays run into their own namespace with a pinned clock and give the same fingerprint for the same inputs. I deployed it on one EC2 instance on November 17, 2026, then put a Caddy ingress in front that exposes only the routes the web map needs.
+flow:
+  - - name: METRO's live feed
+      does: Fetched once a minute.
+  - - name: Accept
+      does: Save the snapshot and a job for it in one transaction.
+  - - name: Publish
+      does: A worker with a valid lease checks it. Late and repeated snapshots stop here.
+  - - name: Answer
+      does: Send the next departures, marked fresh, stale or unavailable.
 results:
   - "Load test from a machine in the same AWS zone: 100 requests/s for 10 minutes, departures p95 1.64 to 1.65 ms (1.46 to 1.50 ms with the response cache), 0 errors and 0 dropped requests in all 6 runs."
   - "Without the stop index, 70% of requests hit the 5 s statement timeout on 1M rows. From my home connection the indexed p95 was 36 ms, almost all of it network."
