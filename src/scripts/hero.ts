@@ -31,10 +31,11 @@ let asked = -Infinity
 const pointer = { x: 0, y: 0 }
 const look = { x: 0, y: 0 }
 
-// A slow device gets fewer pixels before it gets a slower scene.
+// A slow device gets fewer pixels before it gets a slower scene. One that is too slow for even that gets the still picture.
 let sharpness = 1
+let waited = 0
 let pace = 0
-let frames = 0
+let slow = 0 // how long it has been too slow
 
 /** A still picture stands in whenever the live scene can't run. */
 function show(live: boolean) {
@@ -47,7 +48,8 @@ function tick(now: number) {
   request = 0
   if (calm.matches) return show(false)
   if (!scene) return
-  const step = Math.min((now - last) / 1000, 0.1)
+  const wait = (now - last) / 1000
+  const step = Math.min(wait, 0.1)
   last = now
   if (playing) {
     clock += step
@@ -60,12 +62,16 @@ function tick(now: number) {
   look.x += (pointer.x - look.x) * ease
   look.y += (pointer.y - look.y) * ease
 
-  pace += (step - pace) / 20
-  if (++frames > 60 && pace > 1 / 24 && sharpness > 0.5) {
+  // One long wait is a hidden tab, a closed lid or a hiccup. A slow machine has them in a row.
+  const held = Math.min(wait, waited)
+  waited = wait
+  pace += (held - pace) * Math.min(1, held * 3)
+  slow = pace > 1 / 24 ? slow + held : 0
+  if (slow > 1.2 && sharpness > 0.5) {
     sharpness *= 0.75
-    frames = 0
+    slow = 0
     scene.resize(sharpness)
-  }
+  } else if (slow > 3 && pace > 1 / 10) return show(false)
 
   const pulled = hand.follow(step)
   scene.draw({ time: clock, since, night: night * night * (3 - 2 * night), look, sea: between(before, after, turned), boat: hand.boat })

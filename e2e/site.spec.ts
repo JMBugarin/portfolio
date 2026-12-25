@@ -278,6 +278,49 @@ test('the bulbs are dark by day and lit by night', async ({ browser }) => {
   expect(night).toBeGreaterThan(200)
 })
 
+test('a machine that is too slow for the live scene gets the still picture', async ({ page }) => {
+  await page.addInitScript(() => {
+    const next = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (draw) => setTimeout(() => next(draw), 250)
+  })
+  await page.goto('/')
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  await expect(page.locator('.scene')).toHaveClass(/still/, { timeout: 20_000 })
+  await expect(page.getByRole('img', { name: picture })).toBeVisible()
+  await expect(page.locator('.motion')).toBeHidden()
+})
+
+test('after hours with the lid closed the scene is as sharp as before, and asks for a new reading', async ({ page }) => {
+  let asked = 0
+  let up = true
+  await page.route('**/v1/sea', (route) => {
+    asked++
+    return up ? route.fulfill({ json: { waves: swell, tide: low }, headers: { 'access-control-allow-origin': '*' } }) : route.abort()
+  })
+  await page.clock.install({ time: 0 })
+  await page.goto('/')
+  const scene = page.locator('.scene')
+  await expect(scene).toHaveClass(/live/)
+  await page.clock.pauseAt(60_000)
+  await page.clock.runFor(1_000)
+  const width = () => scene.locator('canvas').evaluate((el: HTMLCanvasElement) => el.width)
+  const before = await width()
+  expect(asked).toBe(1)
+  await page.clock.fastForward(3 * HOUR)
+  await page.clock.runFor(6_000)
+  await expect(scene).toHaveClass(/live/)
+  expect(await width()).toBe(before)
+  expect(asked).toBe(2)
+
+  // When the service can't be reached, the last reading goes away until it can.
+  up = false
+  await page.clock.fastForward(610_000)
+  await expect(page.locator('.caption')).toHaveText('')
+  up = true
+  await page.clock.fastForward(61_000)
+  await expect(page.locator('.caption')).toContainText('Live from Monterey Bay')
+})
+
 for (const paused of [false, true]) {
   test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
     const problems: string[] = []
