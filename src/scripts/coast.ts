@@ -34,6 +34,7 @@ const tones = {
   fill: ['#b0e0dd', '#a9b9c0', '#365a72'],
   face: ['#f8b19b', '#f0a48f', '#d2917f'],
   page: ['#f6f3ec', '#8b9498', '#1a2230'],
+  ink: ['#27353d', '#27353d', '#ece6d9'],
 } satisfies Record<string, [string, string, string]>
 
 const shared = /* glsl */ `#version 300 es
@@ -254,12 +255,48 @@ void main() {
   color = vec4(glass * core + uHue * halo * glow * (1. - core), core);
 }`
 
+// The wireframe. Each shape is filled with paper first, which hides the lines behind it.
+const wireFragment = /* glsl */ `${common}
+in vec3 vAt, vNormal, vTint;
+in float vOpen;
+flat in int vMaterial;
+uniform vec3 uTint;
+uniform float uLine;
+out vec4 color;
+void main() {
+  vec3 line = mix(linear(vTint) * uTint, INK, vMaterial == 3 ? .2 : .6);
+  color = vec4(srgb(mix(PAGE, line, uLine * mix(.8, .4, smoothstep(30., 100., length(uEye - vAt))))), 1);
+}`
+
+const meshFragment = /* glsl */ `${common}
+in vec2 vCell;
+out vec4 color;
+void main() {
+  vec2 at = vCell / vec2(5, 4), wide = fwidth(at) * 1.3;
+  vec2 line = smoothstep(wide, vec2(0), abs(fract(at + .5) - .5));
+  color = vec4(srgb(mix(PAGE, mix(DEEP, SHALLOW, uNight), max(line.x, line.y) * .75)), 1) * smoothstep(0., .03, gl_FragCoord.y * uLens.w);
+}`
+
+const ridgeFragment = /* glsl */ `${common}
+in vec2 vAt;
+out vec4 color;
+void main() {
+  float side = vAt.x * uLens.x, up = vAt.y * uLens.y + uLens.z;
+  vec3 ridge = texture(uRidge, vec2(side * .92 + .5, .5)).rgb;
+  vec3 line = smoothstep(vec3(uLens.w * 1.4), vec3(0), abs(ridge - up)) * vec3(.3, .45, .6);
+  line.r *= step(max(ridge.g, ridge.b), up);
+  line.g *= step(ridge.b, up);
+  color = vec4(srgb(mix(PAGE, INK, max(line.r, max(line.g, line.b)))), 1);
+}`
+
 const waterVertex = /* glsl */ `${shared}
 uniform vec4 uWave[${WAVES}];
 uniform float uHeight[${WAVES}];
 uniform ivec2 uGrid;
 out vec3 vAt;
+out vec2 vCell;
 void main() {
+  vCell = vec2(0);
   int cell = gl_VertexID / 6, corner = gl_VertexID % 6;
   ivec2 at = ivec2(cell % uGrid.x, cell / uGrid.x) + ivec2(corner == 1 || corner == 2 || corner == 4, corner == 2 || corner == 4 || corner == 5);
   vec2 f = vec2(at) / vec2(uGrid);
@@ -269,6 +306,7 @@ void main() {
   p.x += uEye.x;
   for (int i = 0; i < ${LONG}; i++) p.y += uHeight[i] * sin(dot(uWave[i].xy, p.xz) + uWave[i].z) * exp(-far * ${glsl(FADE)});
   vAt = p;
+  vCell = vec2(at);
   gl_Position = project(p - uEye);
 }`
 
@@ -449,12 +487,13 @@ function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
 }
 
 /** Compiles every shader at once. Asking for the result too early would freeze the page until it is ready. */
-async function build(gl: WebGL2RenderingContext, check: () => void) {
+async function build(gl: WebGL2RenderingContext, wired: boolean, check: () => void) {
   const programs = {
     sky: compile(gl, skyVertex, skyFragment),
     solid: compile(gl, solidVertex, solidFragment),
     bulb: compile(gl, bulbVertex, bulbFragment),
     water: compile(gl, waterVertex, waterFragment),
+    ...(wired && { ridge: compile(gl, skyVertex, ridgeFragment), wire: compile(gl, solidVertex, wireFragment), grid: compile(gl, waterVertex, meshFragment) }),
   }
   const parallel = gl.getExtension('KHR_parallel_shader_compile')
   while (parallel && !Object.values(programs).every((program) => gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))) {
@@ -462,7 +501,14 @@ async function build(gl: WebGL2RenderingContext, check: () => void) {
     check()
   }
   const pass = (program: WebGLProgram): Pass => ({ program, at: uniforms(gl, program) })
-  return { sky: pass(programs.sky), solid: pass(programs.solid), bulb: pass(programs.bulb), water: pass(programs.water) }
+  const { sky, solid, bulb, water, ridge, wire, grid } = programs
+  return {
+    sky: pass(sky),
+    solid: pass(solid),
+    bulb: pass(bulb),
+    water: pass(water),
+    ...(ridge && wire && grid && { wires: { ridge: pass(ridge), wire: pass(wire), grid: pass(grid) } }),
+  }
 }
 
 function uniforms(gl: WebGL2RenderingContext, program: WebGLProgram) {
@@ -482,7 +528,28 @@ const MIRROR = 1
 const COAST = 2
 const NOISE = 3
 
-async function load(gl: WebGL2RenderingContext, signal: AbortSignal, check: () => void) {
+type Range = { first: number; count: number }
+
+/** Every edge of every part once, as pairs of corners. */
+function edges(order: Uint16Array) {
+  const lines: number[] = []
+  const ranges = new Map<string, Range>()
+  for (const [name, { first, count }] of Object.entries(model.parts)) {
+    const seen = new Set<number>()
+    const start = lines.length
+    for (let i = first; i < first + count; i++) {
+      const [a, b] = [order[i]!, order[(i - first) % 3 === 2 ? i - 2 : i + 1]!]
+      const edge = Math.min(a, b) * 65536 + Math.max(a, b)
+      if (seen.has(edge)) continue
+      seen.add(edge)
+      lines.push(a, b)
+    }
+    ranges.set(name, { first: start, count: lines.length - start })
+  }
+  return { lines: new Uint16Array(lines), ranges }
+}
+
+async function load(gl: WebGL2RenderingContext, wired: boolean, signal: AbortSignal, check: () => void) {
   const response = await fetch(meshUrl, { signal })
   check()
   const bytes = new Uint8Array(await new Response(response.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
@@ -517,15 +584,23 @@ async function load(gl: WebGL2RenderingContext, signal: AbortSignal, check: () =
   }
 
   const places = read(new Uint16Array(vertices! * 4), 4)
-  const mesh = gl.createVertexArray()
-  gl.bindVertexArray(mesh)
   buffer(gl.ARRAY_BUFFER, places)
-  gl.vertexAttribPointer(0, 4, gl.SHORT, true, 8, 0)
+  const spots = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer
   buffer(gl.ARRAY_BUFFER, read(new Uint8Array(vertices! * 8), 8))
-  gl.vertexAttribPointer(1, 2, gl.BYTE, true, 8, 0)
-  gl.vertexAttribPointer(2, 2, gl.UNSIGNED_BYTE, true, 8, 2)
-  gl.vertexAttribPointer(3, 3, gl.UNSIGNED_BYTE, true, 8, 4)
-  for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i)
+  const finishes = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer
+  const shape = (indices: Uint16Array<ArrayBuffer>) => {
+    const array = gl.createVertexArray()
+    gl.bindVertexArray(array)
+    gl.bindBuffer(gl.ARRAY_BUFFER, spots)
+    gl.vertexAttribPointer(0, 4, gl.SHORT, true, 8, 0)
+    gl.bindBuffer(gl.ARRAY_BUFFER, finishes)
+    gl.vertexAttribPointer(1, 2, gl.BYTE, true, 8, 0)
+    gl.vertexAttribPointer(2, 2, gl.UNSIGNED_BYTE, true, 8, 2)
+    gl.vertexAttribPointer(3, 3, gl.UNSIGNED_BYTE, true, 8, 4)
+    for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i)
+    buffer(gl.ELEMENT_ARRAY_BUFFER, indices)
+    return array
+  }
   // A corner is stored as its distance from the newest vertex so far.
   const order = new Uint16Array(corners!)
   for (let i = 0, newest = 0; i < order.length; i++) {
@@ -534,7 +609,9 @@ async function load(gl: WebGL2RenderingContext, signal: AbortSignal, check: () =
     if (!back) newest++
   }
   at += order.length * 2
-  buffer(gl.ELEMENT_ARRAY_BUFFER, order)
+  const mesh = { array: shape(order), ranges: parts as ReadonlyMap<string, Range> }
+  const drawn = wired && edges(order)
+  const wires = drawn && { array: shape(drawn.lines), ranges: drawn.ranges }
 
   const bulbs = gl.createVertexArray()
   gl.bindVertexArray(bulbs)
@@ -555,7 +632,7 @@ async function load(gl: WebGL2RenderingContext, signal: AbortSignal, check: () =
   const jetty = new Float32Array(count * 3)
   const signed = new Int16Array(places.buffer)
   for (let i = 0; i < count; i++) for (let axis = 0; axis < 3; axis++) jetty[i * 3 + axis] = (signed[order[first + i]! * 4 + axis]! / 32767) * scale
-  return { mesh, bulbs, flood }
+  return { mesh, wires, bulbs, flood }
 }
 
 const turn = (pitch: number, yaw: number, roll: number) => {
@@ -724,6 +801,8 @@ export interface Moment {
   look: { x: number; y: number }
   sea: Sea
   boat: Boat
+  /** Where the finished picture ends and the wireframe starts, as a share of the width. */
+  cut?: number
 }
 
 export interface Coast {
@@ -738,8 +817,8 @@ export interface Coast {
 /** The room the sloop and the lighthouse take up: from left to right, and from bottom to top. */
 const rooms = { sloop: [-1.3, 1.6, -0.3, 3.9], coast: [-1.2, 1.2, 1.3, 7.9] } as const
 
-/** The live scene. It lines up with the frame around the still picture, which site.css sizes. */
-export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signal: AbortSignal): Promise<Coast> {
+/** The live scene. It lines up with the frame around the still picture, which site.css sizes. `wired` gets the wireframe ready too. */
+export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, wired: boolean, signal: AbortSignal): Promise<Coast> {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
   if (!context) throw new Error('WebGL2 is not available')
   const gl = context
@@ -748,7 +827,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     if (gl.isContextLost()) throw new Error('The graphics context was lost')
   }
   check()
-  const [pass, shapes] = await Promise.all([build(gl, check), load(gl, signal, check)])
+  const [pass, shapes] = await Promise.all([build(gl, wired, check), load(gl, wired, signal, check)])
   check()
   const empty = gl.createVertexArray()
   const grid = [170, 100] as const
@@ -833,19 +912,22 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
       gl.uniform1f(at.uLit!, lit * dim)
       gl.uniformMatrix3fv(at.uTurn!, false, turn)
     }
+    const solids = (using: Pass, flip: number, mode: number, { array, ranges }: { array: WebGLVertexArrayObject; ranges: ReadonlyMap<string, Range> }) => {
+      share(using, lens[3] * (flip < 0 ? 2 : 1))
+      gl.uniform1f(using.at.uFlip!, flip)
+      gl.bindVertexArray(array)
+      for (const thing of things) {
+        const { first, count } = ranges.get(thing.part)!
+        put(using, thing, parts.get(thing.part)!.scale, thing.flick?.[1])
+        gl.uniform1f(using.at.uFlap!, thing.flap ?? 0)
+        gl.uniform1f(using.at.uFade!, thing.fade ?? 0.06)
+        gl.uniform3fv(using.at.uTint!, channels(thing.tint ?? '#ffffff'))
+        gl.drawElements(mode, count, gl.UNSIGNED_SHORT, first * 2)
+      }
+    }
     const objects = (flip: number) => {
       const pixel = lens[3] * (flip < 0 ? 2 : 1)
-      share(pass.solid, pixel)
-      gl.uniform1f(pass.solid.at.uFlip!, flip)
-      gl.bindVertexArray(shapes.mesh)
-      for (const thing of things) {
-        const { first, count, scale } = parts.get(thing.part)!
-        put(pass.solid, thing, scale, thing.flick?.[1])
-        gl.uniform1f(pass.solid.at.uFlap!, thing.flap ?? 0)
-        gl.uniform1f(pass.solid.at.uFade!, thing.fade ?? 0.06)
-        gl.uniform3fv(pass.solid.at.uTint!, channels(thing.tint ?? '#ffffff'))
-        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, first * 2)
-      }
+      solids(pass.solid, flip, gl.TRIANGLES, shapes.mesh)
       share(pass.bulb, pixel)
       gl.uniform1f(pass.bulb.at.uFlip!, flip)
       gl.bindVertexArray(shapes.bulbs)
@@ -881,6 +963,27 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, w, h)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    const cut = Math.round(w * (moment.cut ?? 1))
+    if (pass.wires && shapes.wires && cut < w) {
+      const { ridge, wire, grid: water } = pass.wires
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(cut, 0, w - cut, h)
+      gl.bindVertexArray(empty)
+      share(water)
+      gl.uniform2i(water.at.uGrid!, ...grid)
+      gl.drawArrays(gl.TRIANGLES, 0, grid[0] * grid[1] * 6)
+      share(ridge)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.enable(gl.POLYGON_OFFSET_FILL)
+      gl.polygonOffset(1, 2)
+      gl.useProgram(wire.program)
+      gl.uniform1f(wire.at.uLine!, 0)
+      solids(wire, 1, gl.TRIANGLES, shapes.mesh)
+      gl.disable(gl.POLYGON_OFFSET_FILL)
+      gl.uniform1f(wire.at.uLine!, 1)
+      solids(wire, 1, gl.LINES, shapes.wires)
+      gl.scissor(0, 0, cut, h)
+    }
     gl.bindVertexArray(empty)
     share(pass.water)
     const { at } = pass.water
@@ -898,6 +1001,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     share(pass.sky)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     objects(1)
+    gl.disable(gl.SCISSOR_TEST)
   }
 
   function at(x: number, y: number) {

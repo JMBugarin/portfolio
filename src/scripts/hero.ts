@@ -7,12 +7,14 @@ const stage = document.querySelector<HTMLElement>('.scene')!
 const frame = stage.querySelector<HTMLElement>('.frame')!
 const canvas = stage.querySelector('canvas')!
 const pause = stage.querySelector('button')!
+const wipe = stage.querySelector('input')
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 const START = 13.4 // the beam is about to cross the name
 const DUSK = 1.8 // seconds between morning and night
 const TURN = 8 // seconds the water takes to follow a new reading
 const FRESH = 600_000 // milliseconds before it asks for the next one
+const GRIP = 44 // how wide the grip of the wireframe slider is in site.css
 
 const root = document.documentElement
 const ARRIVED = 60
@@ -74,7 +76,8 @@ function tick(now: number) {
   } else if (slow > 3 && pace > 1 / 10) return show(false)
 
   const pulled = hand.follow(step)
-  scene.draw({ time: clock, since, night: night * night * (3 - 2 * night), look, sea: between(before, after, turned), boat: hand.boat })
+  const cut = wipe ? (GRIP / 2 + (wipe.valueAsNumber / 100) * (canvas.clientWidth - GRIP)) / canvas.clientWidth : 1
+  scene.draw({ time: clock, since, night: night * night * (3 - 2 * night), look, sea: between(before, after, turned), boat: hand.boat, cut })
   show(true)
   if (seen && (playing || pulled || night !== goal)) request = requestAnimationFrame(tick)
 }
@@ -93,7 +96,7 @@ async function load() {
   try {
     const { coast } = await import('./coast')
     signal.throwIfAborted()
-    scene = await coast(canvas, frame, signal)
+    scene = await coast(canvas, frame, !!wipe, signal)
     scene.resize(sharpness)
     wake()
   } catch (error) {
@@ -150,6 +153,7 @@ if (matchMedia('(hover: hover)').matches) {
     { passive: true },
   )
 }
+wipe?.addEventListener('input', wake)
 pause.addEventListener('click', () => {
   playing = !playing
   since = ARRIVED // early on, the name is still under water

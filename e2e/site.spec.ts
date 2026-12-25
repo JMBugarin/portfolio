@@ -28,7 +28,7 @@ const test = base.extend<object, { browser: Browser }>({
 
 /** Newest first, by the day of each repository's first commit. */
 const projects = ['internship-radar', 'parity', 'classmap-transit', 'pacer', 'tilelens', 'classmap']
-const pages = ['/', ...projects.map((id) => `/projects/${id}/`)]
+const pages = ['/', '/bay/', ...projects.map((id) => `/projects/${id}/`)]
 const phone = { width: 390, height: 844 }
 const picture = /^My name in marquee letters/
 
@@ -163,17 +163,17 @@ test('the front page says what the buoy and the gauge read, and how old an old r
   const line = page.locator('.caption')
   await say(page, { waves: swell, tide: low })
   await page.goto('/')
-  await expect(line).toHaveText('Live from Monterey Bay: 7 ft waves every 17 seconds, tide falling.')
+  await expect(line).toHaveText('Live from Monterey Bay: 7 ft waves every 17 seconds, tide falling. How I made this')
 
   await say(page, { waves: { ...swell, state: 'stale', at: ago(5) }, tide: low })
   await page.reload()
-  await expect(line).toHaveText('Monterey Bay, 5 hours ago: 7 ft waves every 17 seconds.')
+  await expect(line).toHaveText('Monterey Bay, 5 hours ago: 7 ft waves every 17 seconds. How I made this')
 
   for (const answer of [silent, undefined, { waves: 'soup', tide: { state: 'fresh', at: 'yesterday', level_m: null } }]) {
     await say(page, answer)
     await page.reload()
     await expect(page.locator('.scene')).toHaveClass(/live/)
-    await expect(line).toHaveText('')
+    await expect(line).toHaveText('How I made this')
   }
 })
 
@@ -315,10 +315,31 @@ test('after hours with the lid closed the scene is as sharp as before, and asks 
   // When the service can't be reached, the last reading goes away until it can.
   up = false
   await page.clock.fastForward(610_000)
-  await expect(page.locator('.caption')).toHaveText('')
+  await expect(page.locator('.caption')).toHaveText('How I made this')
   up = true
   await page.clock.fastForward(61_000)
   await expect(page.locator('.caption')).toContainText('Live from Monterey Bay')
+})
+
+test('the page behind the scene wipes between the picture and its wireframe', { tag: '@firefox' }, async ({ page }) => {
+  await say(page, { waves: swell, tide: low })
+  await page.goto('/bay/')
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  await expect(page.locator('.now')).toContainText('7 ft every 17 seconds, from the west')
+  await expect(page.locator('.now')).toContainText('−1.9 ft, falling until')
+  await page.waitForTimeout(1000)
+  // The wireframe is drawn on paper, and the picture has a sky.
+  const sky = async (x: number) => {
+    const { channels } = await sharp(await page.screenshot({ clip: { x, y: 90, width: 60, height: 10 } })).stats()
+    return channels[2]!.mean - channels[0]!.mean
+  }
+  expect(await sky(620)).toBeGreaterThan(20)
+  expect(await sky(1200)).toBeLessThan(0)
+  const wipe = page.getByRole('slider')
+  await wipe.press('End')
+  await expect.poll(() => sky(1150)).toBeGreaterThan(20)
+  await wipe.press('Home')
+  await expect.poll(() => sky(620)).toBeLessThan(0)
 })
 
 for (const paused of [false, true]) {
@@ -453,6 +474,11 @@ test('reduced motion and missing WebGL get the still picture', async ({ browser 
     await expect(page.locator('.scene')).not.toHaveClass(/live/)
     await expect(page.getByRole('img', { name: picture })).toBeVisible()
     await expect(page.locator('.motion')).toBeHidden()
+    // There is nothing to drag or tap, so nothing says so.
+    await page.goto('/bay/')
+    await expect(page.locator('.running')).toHaveCount(2)
+    for (const words of await page.locator('.running').all()) await expect(words).toBeHidden()
+    await expect(page.getByRole('link', { name: 'Code on GitHub' })).toBeVisible()
     await page.close()
   }
 })
@@ -579,6 +605,10 @@ test('reads and works without scripts', async ({ browser }) => {
   await expect(page.locator('.cards li')).toHaveCount(6)
   await expect(page.getByRole('img', { name: picture })).toBeVisible()
   await expect(page.locator('.theme')).toBeHidden()
+  await page.goto('/bay/')
+  await expect(page.getByRole('slider')).toBeHidden()
+  await expect(page.getByText('Drag the handle')).toBeHidden()
+  await expect(page.getByText('Your browser')).toBeVisible()
   await page.goto('/projects/pacer/')
   await page.getByText('What went wrong').click()
   await expect(page.locator('details[open] li').first()).toBeVisible()

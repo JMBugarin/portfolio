@@ -1,0 +1,89 @@
+---
+import Flow from '../components/Flow.astro'
+import Scene from '../components/Scene.astro'
+import model from '../data/coast.json'
+import { site } from '../data/site'
+import Base from '../layouts/Base.astro'
+
+const triangles = Object.values(model.parts).reduce((sum, { count }) => sum + count / 3, 0)
+const size = Math.round(model.bytes / 1024)
+---
+
+<Base
+  title={`How I made this · ${site.name}`}
+  description="The bay on my front page follows the real waves and tide in Monterey Bay. This is how it works."
+  bars={['#b5d5e4', '#1f2a40']}
+>
+  <article class="project making">
+    <div class="hero">
+      <Scene>
+        <input class="wipe" type="range" min="0" max="100" value="56" aria-label="Where the finished picture ends and the wireframe starts" />
+      </Scene>
+      <div class="wrap pitch">
+        <h1>How I made this</h1>
+        <p class="running">Drag the handle to see the wireframe.</p>
+      </div>
+    </div>
+
+    <section class="wrap split" aria-labelledby="water">
+      <h2 id="water">The water is real</h2>
+      <div class="prose">
+        <p>The bay on my front page follows a wave buoy and a tide gauge in the real Monterey Bay. Right now they say:</p>
+        <dl class="now">
+          <dt>Waves</dt>
+          <dd data-live="waves">Asking the buoy.</dd>
+          <dt>Tide</dt>
+          <dd data-live="tide">Asking the gauge.</dd>
+        </dl>
+        <p>
+          NOAA doesn't let other sites read the buoy's file from a browser, so I wrote a small Go service that reads both and sends the page
+          one short answer. If the buoy goes quiet, the page says how old its last reading is. If the gauge does, the service falls back to
+          the predicted tide.
+        </p>
+        <p>I draw the waves at about a quarter of their height. At full size, a big swell would hide my name.</p>
+      </div>
+      <Flow
+        label="Where the numbers come from"
+        steps={[
+          [
+            { name: 'Wave buoy 46236', does: 'Height, period and direction, every half hour.' },
+            { name: 'Tide gauge 9413450', does: 'Water level, every 6 minutes.' },
+          ],
+          [{ name: 'Go service', does: 'Reads both, keeps the last good answers and says how old they are.' }],
+          [{ name: 'Your browser', does: 'Sets the swell, and how high the water stands on the jetty.' }],
+        ]}
+      />
+    </section>
+
+    <section class="wrap split" aria-labelledby="model">
+      <h2 id="model">The bay is built by scripts</h2>
+      <div class="prose">
+        <p>
+          Python scripts build everything in Blender: the letters, the lighthouse, the Boardwalk, the boat, and the jetty stone by stone.
+          It comes to {triangles.toLocaleString('en-US')} triangles in a {size} KB file, drawn with plain WebGL. The mountains are the real
+          ones, from public elevation data, as they look from three kilometers offshore.
+        </p>
+        <ul class="actions">
+          <li><a class="button" href={`${site.github}/portfolio`}>Code on GitHub</a></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="wrap split" aria-labelledby="wrong">
+      <h2 id="wrong">What went wrong</h2>
+      <ul class="dots">
+        <li>Every letter sent out its own ripple as it came up, and they all threw each other around. Now the whole name sends one wave.</li>
+        <li>The boat climbed that wave in half a second, like a cork. A longer wave and a slower roll gave it some weight.</li>
+        <li>
+          The concrete jacks on the jetty floated above the rocks, so a script drops each one up to 36 different ways, keeps the try that
+          rests best, and wedges a stone under any leg still in the air.
+        </li>
+      </ul>
+    </section>
+
+    <section class="wrap split running" aria-labelledby="try">
+      <h2 id="try">Things to try</h2>
+      <p>Pull the boat along, or tap it to hear its horn. Tap the lighthouse to switch between day and night.</p>
+    </section>
+  </article>
+</Base>
