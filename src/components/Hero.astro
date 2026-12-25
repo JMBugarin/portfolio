@@ -1,0 +1,22 @@
+---
+import { href, site } from '../data/site'
+import Scene from './Scene.astro'
+---
+
+<div class="hero">
+  <Scene />
+  <div class="wrap pitch">
+    <h1 class="sr-only">{site.name}</h1>
+    <p>I build backend and ML systems. I study computer science at UC Santa Cruz and I'm looking for a summer 2027 internship.</p>
+    <ul class="actions">
+      <li>
+        <a class="button" href="#projects">
+          Latest work
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9" /></svg>
+        </a>
+      </li>
+      <li><a class="button quiet" href={href(site.resume)}>Résumé</a></li>
+    </ul>
+  </div>
+</div>
+<p class="caption"><span class="running" data-live="sentence"></span> <a href={href('bay/')}>How I made this</a></p>

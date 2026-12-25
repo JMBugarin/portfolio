@@ -1,55 +1,101 @@
-# Drafting Table Portfolio
+# Portfolio
 
-Joshua Bugarin's portfolio as a green self-healing cutting mat: draggable polaroids and sticky notes, index cards for projects, and label-tape contact links. A navbar switch turns it into a plain, high-contrast list.
+**[jmbugarin.github.io/portfolio](https://jmbugarin.github.io/portfolio/)**
 
-Astro 7 and Tailwind CSS 4. Static output, no framework runtime, about 10 KB of JavaScript.
+The front page is a small, pale bay that keeps moving. Its waves and tide follow the real ones in Monterey Bay, which a small Go service reads from a NOAA buoy and a tide gauge. My name floats in the swell as a row of boardwalk signs, in front of the Santa Cruz Boardwalk, a sailboat and Walton Lighthouse on its stone jetty. The letters come up out of the water together when the page opens. They send one long swell across the bay, and a few seconds later it rocks the sailboat drifting past. You can pull the boat along or tap it to hear its horn, and the keyboard can do both. The theme button and the lighthouse both send the sun down, and the signs, the rides and the lighthouse light up, with a green lamp like the real one.
 
-## Run and check
+It is a static Astro 7 site. The scene is plain WebGL2 with no 3D library, and Python scripts model everything in Blender. [How I made this](https://jmbugarin.github.io/portfolio/bay/) shows the wireframe under the picture.
+
+## Run it
 
 ```sh
 npm install
 npm run dev
-npm run build      # astro check + static build
-npm run e2e        # browser checks against the built site on :4331
+npm run build    # type check, then static build
+npm run e2e      # Playwright against the built site, needs Chrome and Playwright's Firefox
 ```
 
-## Structure
+## Where things are
 
-| File | Responsibility |
+| Path | What it holds |
 | --- | --- |
-| `src/content/projects/*.md` | One project per file. Frontmatter: `title`, `description`, `techStack`, `problem`, `solution`, `next` (bullets, can be left out), `media` (videos and screenshots with alt text and size), optional `githubUrl`, `liveUrl`, `category`, `stat`, `order`. The Markdown body holds results, decisions and limits |
-| `src/content.config.ts` | Collection schema |
-| `src/data/site.ts` | Name, bio, links, toolbox, timeline |
-| `src/layouts/Base.astro` | Head, view bootstrap, navbar, mat wrapper, rulers |
-| `src/pages/index.astro` | Hero with polaroids and notes, about, projects, toolbox, contact, title block |
-| `src/pages/projects/[id].astro` | Project sheet: why it was built, demos, interface, results, next steps |
-| `src/components/MediaFigure.astro` | One demo video or screenshot with its caption |
-| `public/media/<project>/` | Demo videos (H.264, faststart, loaded on play) and interface screenshots |
-| `src/components/Avatar.astro` | Line-art self-portrait above the name |
-| `src/components/Polaroid.astro` | Draggable photo linking to a project; images in `src/assets/polaroids/` |
-| `src/styles/global.css` | Tailwind theme, `mat:` / `list:` variants, both views |
-| `src/scripts/mat.ts` | View toggle, scroll-follow tilt origin, cursor parallax, anchor and focus scrolling |
-| `src/scripts/drag.ts` | Drag to move anything with `data-drag` |
+| `src/content/projects/*.md` | One file per project. `src/content.config.ts` has the schema |
+| `src/data/site.ts` | Name, links and toolbox |
+| `src/data/projects.ts` | Puts the projects in order, newest first |
+| `src/styles/site.css` | All the styles, with the colours at the top |
+| `src/components/` | The scene, the navigation, my portrait, the project cards, the small diagrams and the contact footer |
+| `src/scripts/coast.ts` | The scene: colours, shaders, waves and drawing |
+| `src/scripts/motion.ts` | The letters' jump, the rings and the flicker. It needs no graphics, so the tests import it |
+| `src/scripts/sea.ts` | Turns the readings into the scene's swell and tide, and into words |
+| `src/scripts/shore.ts` | How far each spot of water is from the jetty at any tide, for the foam |
+| `src/scripts/hands.ts` | Pulling the boat, its horn, and the lighthouse as a switch |
+| `src/scripts/hero.ts` | Starts, pauses and resizes the scene, and asks for new readings |
+| `src/scripts/site.ts` | The theme button |
+| `src/pages/bay.astro` | The page about how the scene was made |
+| `src/layouts/Base.astro` | Page head, and the inline script that applies a saved theme before first paint |
+| `public/media/<project>/` | Demo videos and screenshots |
+| `art/` | Blender scripts, their data, and the scripts that make the pictures |
+| `sea/` | The Go service that reads the buoy and the gauge |
 
-## Two views, one document
+## How the scene works
 
-The markup is written once. With no `data-view` on `<html>` it is the clean list, so the page is readable without JavaScript. An inline head script sets `data-view="mat"` before first paint unless `localStorage.view` is `list`. `?view=list` or `?view=mat` forces and remembers a view, so a link can open straight into the clean list. Polaroids, notes, the avatar and other decoration are `mat-only`.
+`art/coast.py` models the letters, the jetty with Walton Lighthouse, the boardwalk, the sailboat and a gull. It works out how much open sky each spot can see and packs everything into one gzipped mesh. `coast.ts` unpacks the mesh in the browser and draws it.
 
-Tailwind utilities take a `mat:` or `list:` prefix (`mat:grid mat:lg:grid-cols-12`).
+The jetty is a rubble core under a concrete walk, faced with quarry stone. From the harbour, where the camera is, you see mostly stone, so only a few small four-legged jacks sit in it. A pile of them runs down the sea end into the water. Most of the real ones are on the far side, where only a few tips show over the crest. A jack is dropped onto the stone below it until its legs touch, and any leg left hanging gets a stone under it, so none float. More stone goes on under the water, because the lowest tides uncover it. The lighthouse has the real proportions: a tapering white tower with a teal band under the gallery, a green lamp and a bronze cap. The boardwalk follows photographs of the real one: the Casino and its dome, the Giant Dipper with a train that goes round its track, the Ferris wheel, the Double Shot and the Logger's Revenge.
 
-## The tilt
+Every colour in the scene has three values: morning, sunset and night. One number moves all of them, so the theme button can play a short sunset on the way from day to night. The palette is built on the lighthouse's teal: an aqua sky, teal water and green-grey hills, with the coral signs as the one warm colour by day.
 
-`.drafting-container` holds the perspective, `.engineering-mat` the rotation (12° on X, -1.4° on Z; 6° and -0.8° under 768 px). A tall page tilted once would swing toward the camera as it scrolls, so `mat.ts` moves `perspective-origin` and `transform-origin` to the middle of the viewport on every scroll frame. The mat slides under a fixed camera and native scrolling still works.
+The water is a grid that six long waves push up and down. Twelve shorter waves only bend the light. The letters and the boat ride the same six waves, so they sit in the water. The first of the six is the swell, and it follows the buoy. The foam round the jetty comes from the shape of the stones at the height of the tide, so it moves when the tide does. For the reflections, the scene is first drawn upside down at half size.
 
-The browser aims anchor and focus scrolling at the projected box, which is far from the layout box on a tilted plane. In-page links and keyboard focus are scrolled by layout offset instead.
+Each letter is a damped spring that starts under water. They are let go 0.035 s apart from left to right, so the name comes up almost as one. Together they send a single swell over the water, shaped like a stadium round the whole name. It is one broad crest, about eight letter heights across, and it moves at 4.4 letter heights a second. Short ripples ride on it so that you can see it pass. The water shader draws it, and the boat reads the same formula on the CPU. The swell pushes the boat like a pendulum with a period of about four seconds, so it starts to rock about five seconds after the name comes up and settles over the next eight. All the while the boat drifts to the right, behind the jetty, out of the picture and back in on the left. At night, about every five seconds, one letter's bulbs dip a few times, like a loose bulb. The schedule comes from a hash of the time, so it needs no state and `motion.ts` can be tested without a browser.
 
-Every wrapper between the mat and a card needs `transform-style: preserve-3d` (class `lay`), and nothing in that chain can use `overflow`, `filter` or `opacity`, or the lift flattens.
+The theme choice is saved in `localStorage`, and `applyTheme` points every `prefers-color-scheme` query at it. Without a saved choice the system setting decides, even without JavaScript.
 
-## Dragging
+A still picture stands in for visitors who prefer reduced motion, have no WebGL2 or run no scripts. Nobody else downloads it. `site.css` sizes its frame so that the whole name fits in any window, and the live scene lines up with that frame. The scene stops when it is off screen or when you press pause. A slow device gets fewer pixels, and the still picture if that isn't enough.
 
-Anything with `data-drag` can be moved with a mouse or pen. Touch scrolls the page as usual. The pointer delta is divided by the mat's local scale at the item, measured with a probe element, so items stay under the cursor on the tilted plane. The last item dragged stays on top. A drag never fires the polaroid's link; a plain click still opens the project. Positions reset on reload.
+## The real sea
 
-## Deploying under a subpath
+`sea/` is a Go service with no dependencies. It reads the buoy about every ten minutes and the gauge about every six, keeps the last good answers in memory and serves both as one short JSON document. The page can't read the buoy by itself, because NOAA sends that file without a CORS header. If the buoy goes quiet, the answer says when its last reading was, and after a day it is left out. If the gauge goes quiet, the service works out the level from NOAA's predicted tides. [`sea/README.md`](sea/README.md) has the rest.
 
-Set `SITE` and `BASE` at build time. Links and the résumé go through `href()` in `src/data/site.ts`.
+`sea.ts` puts the answer into the scene's units. The swell keeps its real direction, and its real period as long as that is between 5 and 22 seconds. Its length grows with the period and its height with the real height, at about a quarter of life size, and it may never get steep enough to tip a letter over. The tide moves the jetty instead of the water, so the name stays where it is in the window. A new reading takes eight seconds to arrive: the old swell lies down, the new one gets up, and the tide creeps over.
 
+Without an answer, or with one that is out of date, the scene shows a calm day and says nothing about the bay. The tests answer in place of the service, so none of them depends on the weather.
+
+To run the page against your own copy of the service:
+
+```sh
+(cd sea && go run .) &
+PUBLIC_SEA_URL=http://localhost:8080/v1/sea npm run dev
+```
+
+## Change the art
+
+You need Blender 4.5. The script uses Metal. On another GPU, change `compute_device_type` in `art/coast.py`.
+
+```sh
+blender -b --factory-startup -P art/coast.py
+```
+
+It also saves the model to `art/out/coast.blend`, so you can open it in Blender.
+
+The stills and the link preview are screenshots of the live scene. Take them again after you change it:
+
+```sh
+npm run build
+npm run preview        # leave this running
+node art/poster.mjs    # in a second terminal
+```
+
+Projects are listed newest first by the `started` date in their front matter, which is the date of the first commit. The cards show it as a month.
+
+`node art/cards.mjs` makes the pictures on the project cards. Four are crops of the screenshots in `public/media`. The Pacer chart and the Parity terminal are drawn from real output.
+
+`art/terrain.py` downloads the elevation data again. You only need it to move the viewpoint.
+
+## Deploy
+
+A push to `main` builds the site and publishes it to GitHub Pages. The workflow sets `SITE` and `BASE`, and `href()` in `src/data/site.ts` adds the base path to every link. The service in `sea/` runs beside Classmap Transit on one small server and is [deployed by hand](sea/README.md#deploy).
+
+## Data
+
+The mountains come from USGS 3DEP elevation data through [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). The waves come from [NOAA buoy 46236](https://www.ndbc.noaa.gov/station_page.php?station=46236), and the tide from [NOAA gauge 9413450](https://tidesandcurrents.noaa.gov/stationhome.html?id=9413450).

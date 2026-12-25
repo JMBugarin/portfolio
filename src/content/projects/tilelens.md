@@ -1,15 +1,18 @@
 ---
 title: TileLens
-category: Computer vision and search
-stat: 2.2 ms median search
-order: 2
+started: 2026-10-21
+tint: ['#f7e8c8', '#534e47']
+summary: Reads a word-game board off the screen and draws the best plays on top of it.
 description: Reads a word-game board off the screen and draws the best plays on top of it. Everything runs on the laptop, with no network requests.
-techStack: [Python, OpenCV, NumPy, PySide6, PyObjC, pytest]
-githubUrl: https://github.com/JMBugarin/tilelens
+result:
+  value: 1.9 ms
+  label: median search on a mid-game 13x13 board with a 204k-word list.
+stack: [Python, OpenCV, NumPy, PySide6, PyObjC, pytest]
+code: https://github.com/JMBugarin/tilelens
 problem: Finding the best play in a tile game means searching every legal placement of a rack against a 200,000-word list, which is easy for a computer and hopeless to do by eye before the turn runs out. The hard part is the input. Tools that need the board typed in by hand are too slow, and a tool that reads pixels will sometimes misread a tile and suggest a play that doesn't exist.
 solution: TileLens watches the screen, finds and reads the board, and waits until a position agrees across three frames before it trusts it. Tiles it can't read are flagged instead of guessed, and a directed word graph (DAWG) searches the rest in a separate process. The top plays show up as ghost tiles over the live game. Frames stay in memory unless you save a debug dump, and nothing goes over the network.
 results:
-  - "2.2 ms median search on mid-game 13x13 boards with a 204k-word list. That measures search only, not the whole screen-to-overlay loop."
+  - "1.9 ms median and 5.7 ms p95 to search a mid-game 13x13 board with a 204k-word list. That measures search only, not the whole screen-to-overlay loop."
   - "99.9 to 100% of squares read correctly on synthetic boards across five themes, with zero silent errors."
   - "14 of 14 letters and values read on real Discord rack captures, uncalibrated (two racks)."
   - "On a real Discord board as read from the screen, with two blanks in the rack, branch-and-bound pruning cut a search from 642 ms to 187 ms with identical results."
@@ -62,14 +65,14 @@ media:
     width: 1600
     height: 1012
 ---
-## Decisions
+### Decisions
 
 - **Correctness before coverage.** Unclear tiles are flagged and search works around them. A valid play can be missed until the doubt is resolved.
 - **Never show stale results.** When the board moves the preview clears at once, so a suggestion can't drift off it.
 - **One turn, done well.** Interrupted searches are labeled "best found so far".
 - **Local only.** The overlay is excluded from its own captures.
 
-## Limits
+### Limits
 
 - macOS on Apple silicon only, tested live on one machine.
 - A side project for practice and learning. It is not meant for ranked play and is not affiliated with any game.

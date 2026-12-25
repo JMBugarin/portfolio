@@ -1,0 +1,38 @@
+---
+import tallDay from '../assets/scene/tall-day.avif'
+import tallNight from '../assets/scene/tall-night.avif'
+import wideDay from '../assets/scene/wide-day.avif'
+import wideNight from '../assets/scene/wide-night.avif'
+
+const tall = '((max-width: 480px) or ((max-width: 700px) and (orientation: portrait)))' // the same query shapes .frame
+const alt =
+  'My name in marquee letters, afloat in the bay. Behind it are the Santa Cruz Boardwalk, a sailboat, Walton Lighthouse on its stone jetty, and a line of mountains.'
+---
+
+<div class="scene">
+  <div class="frame">
+    <picture>
+      <source media={`(prefers-color-scheme: dark) and ${tall}`} srcset={tallNight.src} />
+      <source media="(prefers-color-scheme: dark)" srcset={wideNight.src} />
+      <source media={tall} srcset={tallDay.src} />
+      <img src={wideDay.src} alt={alt} width={wideDay.width} height={wideDay.height} loading="lazy" />
+    </picture>
+  </div>
+  <canvas role="img" aria-label={alt}></canvas>
+  <script is:inline>
+    // The still picture only loads for visitors who won't get the live scene.
+    {
+      const canvas = document.querySelector('.scene canvas')
+      const options = { alpha: true, antialias: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true }
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (calm || !canvas.getContext('webgl2', options)) canvas.parentElement.classList.add('still')
+      applyTheme()
+    }
+  </script>
+  <button type="button" class="motion" aria-label="Pause the motion" hidden><span></span></button>
+  <button type="button" class="helm" hidden>Sailboat: Enter sounds the horn, left and right arrows pull it</button>
+  <slot />
+</div>
+<script>
+  import '../scripts/hero'
+</script>

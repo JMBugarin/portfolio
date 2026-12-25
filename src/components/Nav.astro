@@ -1,25 +1,24 @@
 ---
 import { href, site } from '../data/site'
+import Portrait from './Portrait.astro'
+
+const home = Astro.url.pathname === href()
 ---
 
-<header class="site-nav">
+<header class="nav">
   <a class="brand" href={href()} aria-label={`${site.name}, home`}>
-    <span class="brand-mark" aria-hidden="true">JB</span>
-    <span class="brand-name">{site.name}</span>
+    <Portrait uid="brand" />
+    {!home && <span class="name" aria-hidden="true">{site.name}</span>}
   </a>
-  <nav class="nav-links" aria-label="Sections">
-    <a href={href('#projects')}>Projects</a>
+  <nav aria-label="Sections">
+    <a class="chip" href={href('#projects')}>Latest work</a>
     <a href={href('#about')}>About</a>
-    <a href={href('#contact')}>Contact</a>
+    <a href="#contact">Contact</a>
   </nav>
-  <div class="view-toggle" role="group" aria-label="Page view">
-    <button type="button" data-set-view="mat" aria-pressed="false" title="Interactive drafting table (3D)">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5 13.5 2v11.5H2Zm6.5-2.5h2.5V8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /></svg>
-      <span>Drafting Table</span>
-    </button>
-    <button type="button" data-set-view="list" aria-pressed="true" title="Clean minimalist list (2D)">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
-      <span>Clean List</span>
-    </button>
-  </div>
+  <button type="button" class="theme" aria-label="Switch to dark theme">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <path class="moon" d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z" />
+      <g class="sun"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></g>
+    </svg>
+  </button>
 </header>

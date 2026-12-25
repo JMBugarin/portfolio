@@ -1,0 +1,23 @@
+---
+/** Blocks with arrows between them. Each step is one block, or a few that happen side by side. */
+interface Props {
+  label: string
+  steps: { name: string; does?: string }[][]
+}
+const { label, steps } = Astro.props
+---
+
+<ol class="flow" aria-label={label}>
+  {
+    steps.map((blocks) => (
+      <li>
+        {blocks.map(({ name, does }) => (
+          <div>
+            <strong>{name}</strong>
+            {does && <p>{does}</p>}
+          </div>
+        ))}
+      </li>
+    ))
+  }
+</ol>
