@@ -6,7 +6,8 @@ import { isDark } from './site'
 const stage = document.querySelector<HTMLElement>('.scene')!
 const frame = stage.querySelector<HTMLElement>('.frame')!
 const canvas = stage.querySelector('canvas')!
-const pause = stage.querySelector('button')!
+const pause = stage.querySelector<HTMLButtonElement>('.motion')!
+const helm = stage.querySelector<HTMLButtonElement>('.helm')!
 const wipe = stage.querySelector('input')
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -43,7 +44,7 @@ let slow = 0 // how long it has been too slow
 function show(live: boolean) {
   stage.classList.toggle('live', live)
   stage.classList.toggle('still', !live)
-  pause.hidden = !live
+  pause.hidden = helm.hidden = !live
 }
 
 function tick(now: number) {
@@ -88,7 +89,7 @@ function wake() {
   request = requestAnimationFrame(tick)
 }
 
-const hand = hands(canvas, () => scene, wake)
+const hand = hands(canvas, helm, () => scene, wake)
 
 async function load() {
   loading = new AbortController()

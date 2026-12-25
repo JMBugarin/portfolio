@@ -2,7 +2,7 @@
 
 **[jmbugarin.github.io/portfolio](https://jmbugarin.github.io/portfolio/)**
 
-The front page is a small, pale bay that keeps moving. Its waves and tide follow the real ones in Monterey Bay, which a small Go service reads from a NOAA buoy and a tide gauge. My name floats in the swell as a row of boardwalk signs, in front of the Santa Cruz Boardwalk, a sailboat and Walton Lighthouse on its stone jetty. The letters come up out of the water together when the page opens. They send one long swell across the bay, and a few seconds later it rocks the sailboat drifting past. You can pull the boat along or tap it to hear its horn. The theme button and the lighthouse both send the sun down, and the signs, the rides and the lighthouse light up, with a green lamp like the real one.
+The front page is a small, pale bay that keeps moving. Its waves and tide follow the real ones in Monterey Bay, which a small Go service reads from a NOAA buoy and a tide gauge. My name floats in the swell as a row of boardwalk signs, in front of the Santa Cruz Boardwalk, a sailboat and Walton Lighthouse on its stone jetty. The letters come up out of the water together when the page opens. They send one long swell across the bay, and a few seconds later it rocks the sailboat drifting past. You can pull the boat along or tap it to hear its horn, and the keyboard can do both. The theme button and the lighthouse both send the sun down, and the signs, the rides and the lighthouse light up, with a green lamp like the real one.
 
 It is a static Astro 7 site. The scene is plain WebGL2 with no 3D library, and Python scripts model everything in Blender. [How I made this](https://jmbugarin.github.io/portfolio/bay/) shows the wireframe under the picture.
 

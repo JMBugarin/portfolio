@@ -132,7 +132,8 @@ footer {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.skip {
+.skip,
+.helm {
   position: absolute;
   z-index: 9;
   inset: 0.5rem auto auto 0.5rem;
@@ -373,6 +374,15 @@ footer {
 }
 .motion:hover {
   color: var(--ink);
+}
+.helm {
+  /* The boat's button shows up when the keyboard gets to it. */
+  inset: auto auto 3rem var(--gutter);
+  max-width: calc(100% - 2 * var(--gutter));
+  text-align: left;
+}
+.helm:not(:focus-visible) {
+  clip-path: inset(50%);
 }
 .motion span {
   width: 0.75rem;

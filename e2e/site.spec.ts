@@ -297,6 +297,34 @@ test('the boat can be pulled along and sounds its horn, and the lighthouse turns
   await expect(html).toHaveAttribute('data-theme', 'dark')
 })
 
+test('the keyboard can pull the boat and sound its horn', { tag: '@firefox' }, async ({ page }) => {
+  await hear(page)
+  await page.goto('/')
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  const html = page.locator('html')
+  const helm = page.getByRole('button', { name: /^Sailboat/ })
+  const shown = () => helm.evaluate((el) => getComputedStyle(el).clipPath === 'none')
+  expect(await shown()).toBe(false)
+  const boat = await find(page, 'grab', 360)
+  await page.getByRole('button', { name: 'Pause the motion' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(helm).toBeFocused()
+  await expect(helm).toBeInViewport({ ratio: 1 })
+  expect(await shown()).toBe(true)
+  await page.keyboard.press('Space')
+  await expect(html).toHaveAttribute('data-horn', 'sounded')
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(700)
+  }
+  expect((await find(page, 'grab', 360)) - boat).toBeGreaterThan(180)
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForTimeout(900)
+  expect((await find(page, 'grab', 360)) - boat).toBeLessThan(260)
+  await page.keyboard.press('Tab')
+  expect(await shown()).toBe(false)
+})
+
 test('the bulbs are dark by day and lit by night', async ({ browser }) => {
   const lit = async (colorScheme: 'light' | 'dark') => {
     const page = await browser.newPage({ colorScheme })

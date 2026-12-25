@@ -32,8 +32,8 @@ function horn() {
   }
 }
 
-/** What a hand can do in the scene: pull the sloop along, sound its horn, and turn day into night at the lighthouse. */
-export function hands(canvas: HTMLCanvasElement, scene: () => Coast | undefined, wake: () => void) {
+/** What a hand can do in the scene: pull the sloop along, sound its horn, and turn day into night at the lighthouse. `helm` is the sloop's button for the keyboard. */
+export function hands(canvas: HTMLCanvasElement, helm: HTMLButtonElement, scene: () => Coast | undefined, wake: () => void) {
   const boat: Boat = { shift: 0, tug: 0 }
   let goal = 0
   let hold: { from: number; shift: number } | undefined
@@ -43,6 +43,20 @@ export function hands(canvas: HTMLCanvasElement, scene: () => Coast | undefined,
     const { left, top, width, height } = canvas.getBoundingClientRect()
     return scene()?.at((clientX - left) / width, (clientY - top) / height)
   }
+  const toot = () => {
+    horn()
+    boat.tug = 0.09
+    wake()
+  }
+
+  helm.addEventListener('click', toot)
+  helm.addEventListener('keydown', (event) => {
+    const way = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
+    if (!way || event.altKey || event.ctrlKey || event.metaKey) return
+    event.preventDefault()
+    goal = boat.shift + way * 0.08 * (scene()?.reach() ?? 0)
+    wake()
+  })
 
   canvas.addEventListener('pointerdown', (event) => {
     pulled = false
@@ -68,10 +82,7 @@ export function hands(canvas: HTMLCanvasElement, scene: () => Coast | undefined,
   canvas.addEventListener('click', (event) => {
     const thing = pulled ? undefined : under(event)
     if (thing === 'lighthouse') document.querySelector<HTMLButtonElement>('.theme')?.click()
-    if (thing !== 'boat') return
-    horn()
-    boat.tug = 0.09
-    wake()
+    if (thing === 'boat') toot()
   })
 
   return {
