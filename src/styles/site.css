@@ -396,6 +396,9 @@ footer {
   appearance: none;
   width: 2.75rem;
   height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none; /* iPhones give it one */
   background: var(--grip);
   pointer-events: auto;
   cursor: ew-resize;
