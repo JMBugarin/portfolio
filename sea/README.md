@@ -48,7 +48,7 @@ The tests use saved answers from NOAA in `testdata/` and never go online.
 
 ## Deploy
 
-The image holds one binary and the CA certificates, about 10 MB, and runs as an unprivileged user. `compose.yaml` starts it read-only, without capabilities, with 64 MB of memory and no published port. It joins the network of [Classmap Transit](https://github.com/JMBugarin/classmap-transit), whose Caddy ingress forwards `GET /v1/sea` to it and nothing else.
+The image holds one binary and the CA certificates, about 10 MB, and runs as an unprivileged user. `compose.yaml` starts it read-only, without capabilities, with 64 MB of memory and no published port. It joins the `edge` network of [Classmap Transit](https://github.com/JMBugarin/classmap-transit). The only other container there is the Caddy ingress, which forwards `GET /v1/sea` and nothing else. The transit API and its database are on another network.
 
 ```sh
 TAG=$(git rev-parse --short HEAD)

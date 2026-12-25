@@ -17,5 +17,5 @@ services:
         aliases: [bay-readings]
 networks:
   ingress:
-    name: classmap-transit_default
+    name: classmap-transit_edge
     external: true
