@@ -1,4 +1,4 @@
-// Stills of the live scene, for visitors without WebGL or who prefer less motion, and for link previews.
+// Stills of the live scene on a calm day, for visitors without WebGL or who prefer less motion, and for link previews.
 // Build, run `npm run preview`, then: node art/poster.mjs http://localhost:4321/
 import { chromium } from '@playwright/test'
 import sharp from 'sharp'
@@ -10,10 +10,11 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 /** Shore: how far down the picture the scene ends. Below it is only sand. */
 async function still({ width, height, scheme, shore = 1, css = '' }) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: scheme })
+  await page.route('**/v1/sea', (route) => route.abort())
   await page.clock.install({ time: 0 })
   await page.goto(site)
   await page.addStyleTag({
-    content: `.nav, .pitch, .motion, #projects { display: none !important }
+    content: `.nav, .pitch, .motion, .caption, #projects { display: none !important }
       .hero { height: ${height * shore}px !important; margin: 0 !important; padding: 0 !important }
       .scene * { transition: none !important } ${css}`,
   })
