@@ -9,8 +9,6 @@ const picture = /^My name in marquee letters/
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const theme = (page: Page) => page.getByRole('banner').getByRole('button')
-/** Whether the projects are still behind the blur. */
-const veiled = (page: Page) => page.locator('#projects li').first().evaluate((card) => getComputedStyle(card).filter !== 'none')
 
 test('lists the public projects newest first, on matching cards', async ({ page }) => {
   await page.goto('/')
@@ -40,47 +38,12 @@ test('the same drawing of me is the icon, the portrait and the favicon, and it b
   await expect(brand).toHaveAttribute('aria-hidden', 'true')
 })
 
-test('the projects come into focus on the first scroll', async ({ page }) => {
+test('the projects show on the first screen, sharp', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeInViewport()
-  expect(await veiled(page)).toBe(true)
-  await page.mouse.move(640, 200)
-  await page.mouse.wheel(0, 60)
-  await expect.poll(() => veiled(page)).toBe(false)
-})
-
-test('section links bring projects into focus when the page cannot scroll', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 3400 })
-  await page.goto('/')
-  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
-  expect(await veiled(page)).toBe(true)
-  await page.getByRole('banner').getByRole('link', { name: 'Latest work' }).click()
-  await expect(page).toHaveURL(/#projects$/)
-  await expect.poll(() => veiled(page)).toBe(false)
-
-  await page.goto('about:blank')
-  await page.goto('/#projects')
-  await expect.poll(() => veiled(page)).toBe(false)
-})
-
-test('the blur stays out of print and out of the way of more contrast', async ({ page }) => {
-  await page.goto('/')
-  expect(await veiled(page)).toBe(true)
-  await page.emulateMedia({ media: 'print' })
-  expect(await veiled(page)).toBe(false)
-  await page.emulateMedia({ media: 'screen', contrast: 'more' })
-  expect(await veiled(page)).toBe(false)
-})
-
-test('the projects come into focus for the pointer and the keyboard', async ({ page }) => {
-  await page.goto('/')
-  await page.mouse.move(640, 760)
-  await expect.poll(() => veiled(page)).toBe(false)
-
-  await page.goto('/')
-  expect(await veiled(page)).toBe(true)
-  await page.locator('.cards a').first().focus()
-  await expect.poll(() => veiled(page)).toBe(false)
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.cards li').first()).toBeInViewport()
+  const filters = await page.locator('#projects *, #about *').evaluateAll((all) => [...new Set(all.map((el) => getComputedStyle(el).filter))])
+  expect(filters).toEqual(['none'])
 })
 
 test('one click leads from the name to the latest work, and from any page back to it', async ({ page }) => {
@@ -88,13 +51,11 @@ test('one click leads from the name to the latest work, and from any page back t
   await expect(page.getByRole('main').getByRole('link', { name: 'See my projects' })).toHaveCount(0)
   await page.getByRole('main').getByRole('link', { name: 'Latest work' }).click()
   await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
-  await expect.poll(() => veiled(page)).toBe(false)
 
   await page.goto('/projects/parity/')
   await expect(page.locator('.onward .cards li')).toHaveCount(3)
   await page.getByRole('banner').getByRole('link', { name: 'Latest work' }).click()
   await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
-  await expect.poll(() => veiled(page)).toBe(false)
 })
 
 test('the scene arrives on a fresh visit and is simply there on the way back', async ({ page }) => {
@@ -107,7 +68,7 @@ test('the scene arrives on a fresh visit and is simply there on the way back', a
   await expect(page.locator('html')).not.toHaveClass(/fresh/)
 })
 
-test('a reload at the top stays at the top, with the projects out of focus', async ({ page }) => {
+test('a reload at the top stays at the top', async ({ page }) => {
   for (const path of ['/projects/pacer/', '/']) {
     await page.goto(path)
     await page.waitForTimeout(1200) // until everything has arrived
@@ -115,7 +76,6 @@ test('a reload at the top stays at the top, with the projects out of focus', asy
     await page.waitForTimeout(600)
     expect(await page.evaluate(() => scrollY), path).toBe(0)
   }
-  expect(await veiled(page)).toBe(true)
 })
 
 test('every internal link and file resolves', async ({ page, request }) => {
@@ -430,7 +390,6 @@ test('reads and works without scripts', async ({ browser }) => {
   const page = await context.newPage()
   await page.goto('/')
   await expect(page.locator('.cards li')).toHaveCount(6)
-  expect(await veiled(page)).toBe(false)
   await expect(page.getByRole('img', { name: picture })).toBeVisible()
   await expect(page.locator('.theme')).toBeHidden()
   await page.goto('/projects/pacer/')
