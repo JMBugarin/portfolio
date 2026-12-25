@@ -1,4 +1,5 @@
 import type { Coast } from './coast'
+import { between, CALM, read, report, seaOf } from './sea'
 import { isDark } from './site'
 
 const stage = document.querySelector<HTMLElement>('.scene')!
@@ -9,6 +10,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 const START = 13.4 // the beam is about to cross the name
 const DUSK = 1.8 // seconds between morning and night
+const TURN = 8 // seconds the water takes to follow a new reading
+const FRESH = 600_000 // milliseconds before it asks for the next one
 
 const root = document.documentElement
 const ARRIVED = 60
@@ -22,6 +25,8 @@ let since = root.classList.contains('fresh') ? 0 : ARRIVED
 let night = Number(isDark())
 let playing = true
 let seen = true
+let [before, after, turned] = [CALM, CALM, 1]
+let asked = -Infinity
 const pointer = { x: 0, y: 0 }
 const look = { x: 0, y: 0 }
 
@@ -46,6 +51,7 @@ function tick(now: number) {
   if (playing) {
     clock += step
     since += step
+    turned = Math.min(1, turned + step / TURN)
   }
   const goal = Number(isDark())
   night = goal ? Math.min(1, night + step / DUSK) : Math.max(0, night - step / DUSK)
@@ -60,7 +66,7 @@ function tick(now: number) {
     scene.resize(sharpness)
   }
 
-  scene.draw(clock, since, night * night * (3 - 2 * night), look)
+  scene.draw({ time: clock, since, night: night * night * (3 - 2 * night), look, sea: between(before, after, turned) })
   show(true)
   if (seen && (playing || night !== goal)) request = requestAnimationFrame(tick)
 }
@@ -89,6 +95,18 @@ async function load() {
 function start() {
   if (!calm.matches && !loading) void load()
   wake()
+}
+
+/** Turns the water to the latest readings. The scene doesn't wait for them. */
+async function listen() {
+  if (document.hidden || Date.now() - asked < FRESH) return
+  asked = Date.now()
+  const answer = await read()
+  if (!answer) asked = -Infinity // it tries again in a minute
+  const reading = answer ?? {}
+  const lines = report(reading)
+  for (const place of document.querySelectorAll<HTMLElement>('[data-live]')) place.textContent = lines[place.dataset.live as keyof typeof lines]
+  ;[before, after, turned] = [after, seaOf(reading), scene ? 0 : 1]
 }
 
 new IntersectionObserver(([entry]) => {
@@ -130,3 +148,6 @@ pause.addEventListener('click', () => {
   wake()
 })
 start()
+void listen()
+setInterval(listen, 60_000)
+document.addEventListener('visibilitychange', listen)

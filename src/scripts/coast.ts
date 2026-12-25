@@ -1,37 +1,19 @@
 import meshUrl from '../assets/coast.bin?url'
 import model from '../data/coast.json'
 import { brightness, CROSS, drift, flicker, pop, release, rock, splash, surface, WAVE, type Row } from './motion'
+import { FADE, LONG, swell, WAVES, wavesOf, type Sea, type Wave } from './sea'
+import { SHORE, shoreline } from './shore'
 
 /*
  * The front page scene: my name as boardwalk signs afloat in Monterey Bay, Walton Lighthouse on its jetty of concrete jacks,
  * the Santa Cruz Beach Boardwalk, and the mountains behind them. One unit is the height of a letter.
  */
 
-const WAVES = 18
-const LONG = 6
 const BUOYS = 13
 const ROWS = 2
 /** The short ripples that ride on the swell, their height against its own. */
 const RIPPLE = { k: 2.3, width: 2, size: 0.35 }
 const glsl = (value: number) => (Number.isInteger(value) ? `${value}.` : String(Number(value.toFixed(5))))
-
-// Direction in degrees from +x, wavelength, height. The first ones carry the letters, the rest only bend the light.
-const waves = [
-  [6, 14, 0.07],
-  [-16, 9, 0.032],
-  [30, 6.2, 0.02],
-  [-38, 4.4, 0.012],
-  [58, 3.4, 0.008],
-  [-64, 2.6, 0.006],
-  ...Array.from({ length: WAVES - LONG }, (_, i) => {
-    const length = 2.2 * 0.77 ** i
-    return [((i * 137.5) % 150) - 75, length, 0.003 * length ** 1.12]
-  }),
-].map(([angle, length, height], i) => {
-  const k = (2 * Math.PI) / length!
-  const turn = (angle! * Math.PI) / 180
-  return { x: k * Math.cos(turn), z: k * Math.sin(turn), speed: 0.42 * Math.sqrt(9.8 * k), phase: i * 2.4, height: height! }
-})
 
 /** Every colour of the scene in the morning, at sunset and at night. */
 const tones = {
@@ -284,7 +266,7 @@ void main() {
   float far = 1. / mix(1. / nearest, 1. / 380., f.y);
   vec3 p = vec3((f.x * 2. - 1.) * 1.1 * uLens.x * far, 0, uEye.z - far);
   p.x += uEye.x;
-  for (int i = 0; i < ${LONG}; i++) p.y += uHeight[i] * sin(dot(uWave[i].xy, p.xz) + uWave[i].z) * exp(-far * .02);
+  for (int i = 0; i < ${LONG}; i++) p.y += uHeight[i] * sin(dot(uWave[i].xy, p.xz) + uWave[i].z) * exp(-far * ${glsl(FADE)});
   vAt = p;
   gl_Position = project(p - uEye);
 }`
@@ -353,9 +335,9 @@ void main() {
   }
   // The sea breaks on the point.
   vec2 map = (vAt.xz - uShore.xy) / uShore.zw;
-  float shore = 2.5;
+  float shore = ${glsl(SHORE.far)};
   if (all(greaterThan(map, vec2(0))) && all(lessThan(map, vec2(1)))) {
-    shore = texture(uCoast, map).r * 2.5;
+    shore = texture(uCoast, map).r * ${glsl(SHORE.far)};
     float froth = noise(vAt.xz * vec2(3.1, 1.6) + vec2(uTime * .13, uTime * .3)), tide = .5 + .5 * sin(uTime * .8 + vAt.x * .5);
     foam += smoothstep(.5 + .5 * tide + froth * .6, .1, shore) * (.55 + .45 * froth);
     float ring = fract(shore * .62 + uTime * .11 + froth * .35);
@@ -533,9 +515,10 @@ async function load(gl: WebGL2RenderingContext, signal: AbortSignal, check: () =
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   }
 
+  const places = read(new Uint16Array(vertices! * 4), 4)
   const mesh = gl.createVertexArray()
   gl.bindVertexArray(mesh)
-  buffer(gl.ARRAY_BUFFER, read(new Uint16Array(vertices! * 4), 4))
+  buffer(gl.ARRAY_BUFFER, places)
   gl.vertexAttribPointer(0, 4, gl.SHORT, true, 8, 0)
   buffer(gl.ARRAY_BUFFER, read(new Uint8Array(vertices! * 8), 8))
   gl.vertexAttribPointer(1, 2, gl.BYTE, true, 8, 0)
@@ -561,24 +544,17 @@ async function load(gl: WebGL2RenderingContext, signal: AbortSignal, check: () =
 
   const heights = Float32Array.from(read(new Uint16Array(skyline! * 3), 3), (value) => value / 65535)
   texture(RIDGE, [gl.RGB16F, gl.RGB, gl.FLOAT], skyline!, 1, heights)
-  const [across, down] = model.shore.cells
-  texture(COAST, [gl.R8, gl.RED, gl.UNSIGNED_BYTE], across!, down!, read(new Uint8Array(across! * down!), 1))
   let seed = 11 // the same clouds every time, so the still picture matches
   const random = Uint8Array.from({ length: 256 * 256 }, () => (seed = (seed * 48271) % 0x7fffffff))
   texture(NOISE, [gl.R8, gl.RED, gl.UNSIGNED_BYTE], 256, 256, random, gl.REPEAT)
-  return { mesh, bulbs }
-}
 
-/** Height and slope of the long waves, in step with the water shader. */
-function swell(x: number, z: number, time: number) {
-  let [y, dx, dz] = [0, 0, 0]
-  for (const wave of waves.slice(0, LONG)) {
-    const at = wave.x * x + wave.z * z + wave.phase - wave.speed * time
-    y += wave.height * Math.sin(at)
-    dx += wave.height * wave.x * Math.cos(at)
-    dz += wave.height * wave.z * Math.cos(at)
-  }
-  return { y, dx, dz }
+  /** Draws the map of the foam for a height of the water against the jetty. */
+  const flood = (height: number) => texture(COAST, [gl.R8, gl.RED, gl.UNSIGNED_BYTE], ...SHORE.cells, shoreline(jetty, height))
+  const { first, count, scale } = model.parts.coast
+  const jetty = new Float32Array(count * 3)
+  const signed = new Int16Array(places.buffer)
+  for (let i = 0; i < count; i++) for (let axis = 0; axis < 3; axis++) jetty[i * 3 + axis] = (signed[order[first + i]! * 4 + axis]! / 32767) * scale
+  return { mesh, bulbs, flood }
 }
 
 const turn = (pitch: number, yaw: number, roll: number) => {
@@ -622,7 +598,7 @@ const steady: [number, number, number] = [1, 1, 1]
 const [warm, green, warmGlass, greenGlass, offGlass, signGlass] = [[1, 0.74, 0.42], [0.5, 1, 0.8], [1, 0.96, 0.84], [0.85, 1, 0.93], [0.93, 0.84, 0.7], [0.98, 0.8, 0.72]].map((color) => new Float32Array(color))
 
 /** Where everything is at a moment. The scene arrives over the first few seconds. */
-function arrange(shot: Shot, time: number, since: number, night: number, across: number) {
+function arrange(shot: Shot, { time, since, night, sea }: Moment, waves: readonly Wave[], across: number, eye: number) {
   const things: Thing[] = []
   const [lx, lz] = shot.lighthouse
   const after = (start: number, length: number) => 1 - (1 - clamp((since - start) / length)) ** 3
@@ -647,7 +623,7 @@ function arrange(shot: Shot, time: number, since: number, night: number, across:
   const buoys = new Float32Array(BUOYS * 4)
   const pushes = new Float32Array(BUOYS)
   letters.forEach(({ char, x, z, half, scale }, i) => {
-    const { y, dx, dz } = swell(x, z, time)
+    const { y, dx, dz } = swell(waves, x, z, eye - z, time)
     // Each letter is let go from under the water, shoots out of it, drops back and settles. Its bulbs come on at dusk, one letter after the other.
     const age = since - release(i)
     const sway = age > 0 ? Math.exp(-age * 3.2) * Math.sin(age * 7 + i) * 0.05 : 0
@@ -667,7 +643,8 @@ function arrange(shot: Shot, time: number, since: number, night: number, across:
     pushes[i] = scale
   })
 
-  things.push({ part: 'coast', at: [lx, 0, lz], scale: 1, lit: 0.25 + night })
+  // The water stays where it is in the picture, so the tide moves the jetty.
+  things.push({ part: 'coast', at: [lx, -sea.tide, lz], scale: 1, lit: 0.25 + night })
 
   const fair = shot.boardwalk
   const on = (0.35 + 0.65 * night) * after(1.4, 0.8)
@@ -703,7 +680,7 @@ function arrange(shot: Shot, time: number, since: number, night: number, across:
   const { x, z, scale } = shot.boat
   const span = across * (shot.eye[1] + 1 - z) + 1.5 * scale // the pointer can move the view a little to each side
   const bx = drift(x, time, span)
-  const long = swell(bx, z, time)
+  const long = swell(waves, bx, z, eye - z, time)
   const wash = surface(bx, z, since, ripples)
   const lean = rock(bx, z, since, ripples.map((row) => ({ ...row, size: WAVE.size })))
   things.push({
@@ -721,7 +698,7 @@ function arrange(shot: Shot, time: number, since: number, night: number, across:
     const beat = Math.max(0, Math.sin(time * 0.7 + k * 2)) * Math.sin(time * 9 + k)
     things.push({
       part: 'gull',
-      at: [lx + Math.cos(around) * far, 6.3 + k * 0.7 + Math.sin(around * 1.7) * 0.4, lz + Math.sin(around) * far],
+      at: [lx + Math.cos(around) * far, 6.3 - sea.tide + k * 0.7 + Math.sin(around * 1.7) * 0.4, lz + Math.sin(around) * far],
       scale: 0.42,
       turn: turn(0.4, -around - Math.PI / 2, 0),
       flap: 0.1 + beat * 0.45,
@@ -736,9 +713,19 @@ function arrange(shot: Shot, time: number, since: number, night: number, across:
   return { things, buoys, pushes, rows, pulses }
 }
 
+export interface Moment {
+  time: number
+  /** Seconds since the scene arrived. */
+  since: number
+  /** From morning (0) to night (1). */
+  night: number
+  /** Where the pointer moves the view. */
+  look: { x: number; y: number }
+  sea: Sea
+}
+
 export interface Coast {
-  /** Since: seconds since the scene arrived. */
-  draw(time: number, since: number, night: number, look: { x: number; y: number }): void
+  draw(moment: Moment): void
   resize(sharpness: number): void
 }
 
@@ -764,6 +751,8 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
   let lens: [number, number, number, number] = [1, 1, 0, 0]
   /** Where the sea ends on the sand, as a tangent above the bottom of the picture. */
   let sand = 0.02
+  /** The height of the water the foam was last drawn for. */
+  let flooded = NaN
 
   function resize(sharpness: number) {
     const { clientWidth: width, clientHeight: height } = canvas
@@ -793,16 +782,19 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth)
   }
 
-  function draw(time: number, since: number, night: number, look: { x: number; y: number }) {
+  function draw(moment: Moment) {
+    const { time, since, night, look, sea } = moment
     const [w, h] = [canvas.width, canvas.height]
+    if (!(Math.abs(sea.tide - flooded) < 0.03)) shapes.flood((flooded = sea.tide))
     const settle = (1 - clamp(since / 2.8)) ** 3
     const eye: Spot = [look.x * shot.frame.across, shot.eye[0] + look.y * 0.2 + settle * 1.6, shot.eye[1] + settle * 4]
     const [lx, lz] = shot.lighthouse
     const angle = (time / 20) * 2 * Math.PI + 0.6
+    const waves = wavesOf(sea)
     const wave = new Float32Array(waves.flatMap(({ x, z, speed, phase }) => [x, z, (phase - speed * time) % (2 * Math.PI), 0]))
     const heights = new Float32Array(waves.map(({ height }) => height))
     const tone = tonesAt(night)
-    const { things, buoys, pushes, rows, pulses } = arrange(shot, time, since, night, lens[0])
+    const { things, buoys, pushes, rows, pulses } = arrange(shot, moment, waves, lens[0], eye[2])
     const nightfall = clamp(night * 1.6 - 0.6)
 
     const share = ({ program, at }: Pass, pixel = lens[3]) => {
@@ -810,7 +802,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
       gl.uniform3fv(at.uTone ?? null, tone)
       gl.uniform3f(at.uEye ?? null, ...eye)
       gl.uniform4f(at.uLens ?? null, lens[0], lens[1], lens[2], pixel)
-      gl.uniform3f(at.uLamp ?? null, lx, model.lamp, lz)
+      gl.uniform3f(at.uLamp ?? null, lx, model.lamp - sea.tide, lz)
       gl.uniform2f(at.uBeam ?? null, Math.cos(angle), Math.sin(angle))
       gl.uniform2f(at.uSun ?? null, shot.sun[0], shot.sun[1] - night * 0.24 - settle * 0.05)
       gl.uniform2f(at.uMoon ?? null, shot.moon[0], shot.moon[1] - (1 - night) * 0.2 - settle * 0.03)
@@ -880,12 +872,11 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     gl.bindVertexArray(empty)
     share(pass.water)
     const { at } = pass.water
-    const [left, top] = model.shore.low
     gl.uniform1i(at.uMirror!, MIRROR)
     gl.uniform1i(at.uCoast!, COAST)
     gl.uniform2f(at.uSize!, w, h)
     gl.uniform2i(at.uGrid!, ...grid)
-    gl.uniform4f(at.uShore!, lx + left!, lz + top!, model.shore.size[0]!, model.shore.size[1]!)
+    gl.uniform4f(at.uShore!, lx + SHORE.low[0], lz + SHORE.low[1], ...SHORE.size)
     gl.uniform4fv(at.uBuoy!, buoys)
     gl.uniform1fv(at.uPush!, pushes)
     gl.uniform4fv(at.uRow!, rows)

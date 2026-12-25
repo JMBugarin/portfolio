@@ -1,5 +1,30 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { test as base, expect, type Browser, type Page, type Route } from '@playwright/test'
 import sharp from 'sharp'
+
+const HOUR = 3_600_000
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString()
+const silent = { waves: { state: 'unavailable' }, tide: { state: 'unavailable' } }
+const swell = { state: 'fresh', at: ago(0.5), height_m: 2.1, period_s: 17, from_deg: 292 }
+const low = { state: 'fresh', at: ago(0.1), level_m: -0.592, trend: 'falling', next: { type: 'low', at: ago(-1), level_m: -0.6 } }
+
+/** Answers for the service that reads the buoy, so that no test depends on the weather. Without an answer it is down. */
+const say = (page: Page, answer?: object) =>
+  page.route('**/v1/sea', (route) => (answer ? route.fulfill({ json: answer, headers: { 'access-control-allow-origin': '*' } }) : route.abort()))
+
+const test = base.extend<object, { browser: Browser }>({
+  browser: [
+    async ({ browser }, use) => {
+      const open = browser.newContext.bind(browser)
+      browser.newContext = async (options) => {
+        const context = await open(options)
+        await context.route('**/v1/sea', (route) => route.fulfill({ json: silent, headers: { 'access-control-allow-origin': '*' } }))
+        return context
+      }
+      await use(browser)
+    },
+    { scope: 'worker' },
+  ],
+})
 
 /** Newest first, by the day of each repository's first commit. */
 const projects = ['internship-radar', 'parity', 'classmap-transit', 'pacer', 'tilelens', 'classmap']
@@ -134,6 +159,47 @@ test('pausing during the arrival still leaves the whole name in view', async ({ 
   expect(name - water).toBeGreaterThan(25)
 })
 
+test('the front page says what the buoy and the gauge read, and how old an old reading is', async ({ page }) => {
+  const line = page.locator('.caption')
+  await say(page, { waves: swell, tide: low })
+  await page.goto('/')
+  await expect(line).toHaveText('Live from Monterey Bay: 7 ft waves every 17 seconds, tide falling.')
+
+  await say(page, { waves: { ...swell, state: 'stale', at: ago(5) }, tide: low })
+  await page.reload()
+  await expect(line).toHaveText('Monterey Bay, 5 hours ago: 7 ft waves every 17 seconds.')
+
+  for (const answer of [silent, undefined, { waves: 'soup', tide: { state: 'fresh', at: 'yesterday', level_m: null } }]) {
+    await say(page, answer)
+    await page.reload()
+    await expect(page.locator('.scene')).toHaveClass(/live/)
+    await expect(line).toHaveText('')
+  }
+})
+
+test('low tide uncovers the jetty', { tag: '@firefox' }, async ({ browser }) => {
+  // Weed grows on the stones that stand in the water most of the time. It is greener than any other stone.
+  const weed = async (level: number) => {
+    const page = await browser.newPage()
+    await say(page, { waves: swell, tide: { ...low, level_m: level } })
+    // The scene comes after the reading, so the water starts at its height instead of creeping there.
+    await page.route('**/coast*.bin', async (route) => {
+      await expect(page.locator('.caption')).toContainText('tide falling')
+      await route.continue()
+    })
+    await page.goto('/')
+    await expect(page.locator('.scene')).toHaveClass(/live/)
+    await page.waitForTimeout(1000)
+    const { data, info } = await sharp(await page.screenshot({ clip: { x: 860, y: 370, width: 340, height: 70 } })).raw().toBuffer({ resolveWithObject: true })
+    await page.close()
+    let green = 0
+    for (let i = 0; i < data.length; i += info.channels) if (data[i + 1]! - data[i]! > 14 && data[i + 1]! < 165) green++
+    return green
+  }
+  const [out, half, full] = await Promise.all([weed(-0.592), weed(0.862), weed(2.1)])
+  expect(out).toBeGreaterThan(3 * Math.max(half, full))
+})
+
 test('the bulbs are dark by day and lit by night', async ({ browser }) => {
   const lit = async (colorScheme: 'light' | 'dark') => {
     const page = await browser.newPage({ colorScheme })
@@ -263,8 +329,8 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         if (reducedMotion === 'no-preference') await expect(scene).toHaveClass(/live/)
         await page.waitForTimeout(700)
         const box = (await scene.boundingBox())!
-        // The letters are coral, and only pale sand may touch the bottom edge. The pause button sits at the right.
-        const strip = await page.screenshot({ fullPage: true, clip: { x: 0, y: box.y + box.height - 12, width: width * 0.8, height: 12 } })
+        // The letters are coral, and only pale sand and the line of text on it may touch the bottom edge. The pause button sits at the right.
+        const strip = await page.screenshot({ fullPage: true, style: '.caption { visibility: hidden }', clip: { x: 0, y: box.y + box.height - 12, width: width * 0.8, height: 12 } })
         expect((await sharp(strip).stats()).channels[2]!.min, `${width}x${height}`).toBeGreaterThan(200)
         // Where the frame in site.css puts the top of the first row of letters
         const frame = (await page.locator('.frame').boundingBox())!

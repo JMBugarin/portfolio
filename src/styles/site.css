@@ -368,6 +368,18 @@ footer {
 .paused .motion span {
   clip-path: polygon(8% 0, 100% 50%, 8% 100%);
 }
+.caption {
+  /* On the sand, next to the button that stops the motion */
+  position: relative;
+  height: 2.25rem;
+  margin-top: -2.25rem;
+  padding-inline: var(--gutter) calc(var(--gutter) + 2.75rem);
+  text-align: right;
+}
+/* Words that only make sense next to the running scene */
+:root:is(:not(.js), :has(.still)) .running {
+  display: none;
+}
 .lead + .lead {
   margin-top: 0.75rem;
 }
@@ -724,6 +736,12 @@ footer {
   .split {
     grid-template-columns: 1fr;
   }
+  .caption {
+    margin-top: -1.25rem;
+  }
+  .motion {
+    bottom: -1rem;
+  }
 }
 @media (min-width: 1000px) and (max-width: 1600px) and (max-height: 800px) {
   /* Two lines of text leave the ferris wheel in view on a short window */
@@ -735,6 +753,12 @@ footer {
   .hero {
     height: clamp(33.5rem, 100svh - 5.5rem, 172vw);
     padding-top: 6rem;
+  }
+  .caption {
+    height: auto;
+    min-height: 4.8em; /* three lines, so nothing moves when the reading arrives */
+    margin-block: -1.5rem 1.25rem;
+    text-align: left;
   }
   .frame {
     --scale: calc(100vw / 0.65);
@@ -878,6 +902,9 @@ footer {
     }
     & .pitch {
       view-transition-name: pitch;
+    }
+    & .caption {
+      view-transition-name: caption;
     }
     &::view-transition-old(scene) {
       display: none;

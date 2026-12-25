@@ -21,6 +21,7 @@ from kit import GLOSS, HERE, LENS, MATTE, WINDOW, airy, box, join, lathe, letter
 
 RISE = .023  # tangent on screen for each degree the mountains rise
 LEDGE = 1.4  # height of the jetty's walk, and so of the lighthouse's foot
+LOWEST = -.95  # a trough at the lowest tide uncovers the jetty down to here. Mean sea level is zero.
 TEAL = '#6fbfae'  # the lighthouse's band, a shade paler than the real one, and the Boardwalk's supports
 
 
@@ -76,6 +77,9 @@ FAR = 25  # only the widest screens show the jetty past here, so its stones are 
 CONCRETE, CORE = rgb('#cdd2ce'), rgb('#56625f')
 DAMP, WEED = rgb('#7a8c8a'), rgb('#6c9082')
 STONES = [rgb(c) for c in ('#9aa6a3', '#a5afab', '#8f9b98', '#a3aca6', '#adb4ae', '#9da59d', '#aaa89d', '#a09f95')]
+# Smallest and largest stone, tries, and how far from the walk's edge the stones may lie
+PACKED = ((.28, .4, 1800, (-.15, .3)), (.52, .64, 420, (.8, 2.3)), (.34, .5, 2600, (-.2, 2.5)), (.24, .32, 3600, (-.2, 2.5)), (.17, .23, 3600, (-.2, 2.5)))
+DROWNED = ((.5, .66, 1500, (1.3, 3.2)), (.3, .46, 5000, (1.3, 3.2)))
 LEGS = [Vector(v).normalized() for v in ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1))]
 UP = LEGS[0].rotation_difference(Vector((0, 0, 1))).to_matrix()
 
@@ -195,10 +199,9 @@ class Rubble:
             v.co = at + spin @ Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
         self.keep(first, base * rng.uniform(.93, 1.06), seed, False)
 
-    def riprap(self, rng, wide, deep, finish, share=1.):
-        """Quarry stone packed over the faces the viewer sees: a row along the crest, then the big stones, then smaller ones in the gaps."""
-        # Smallest and largest stone, tries, and how far from the walk's edge the stones may lie
-        for low, high, tries, band in ((.28, .4, 1800, (-.15, .3)), (.52, .64, 420, (.8, 2.3)), (.34, .5, 2600, (-.2, 2.5)), (.24, .32, 3600, (-.2, 2.5)), (.17, .23, 3600, (-.2, 2.5))):
+    def riprap(self, rng, wide, deep, finish, share=1., stones=PACKED, tops=(.1, 9)):
+        """Quarry stone packed over the faces the viewer sees: a row along the crest, then the big stones, then smaller ones in the gaps. `tops` is how low and how high their tops may be."""
+        for low, high, tries, band in stones:
             for _ in range(round(tries * share)):
                 x, y = rng.uniform(*wide), rng.uniform(*deep)
                 s, q, d = frame(x, y)
@@ -213,7 +216,8 @@ class Rubble:
                 lean = Vector((out.x * FRONT_SLOPE, out.y * FRONT_SLOPE, 1)).normalized() if reach > 0 else Vector((0, 0, 1))
                 at = Vector((x, y, z)) + lean * size[2] * rng.uniform(.1, .4)
                 limit = LEDGE + (-.12 if -1.6 < x < .9 else rng.uniform(.05, .3))
-                if at.z + .8 * max(size) > limit or at.z + .8 * max(size) < .1:
+                top = at.z + .8 * max(size)
+                if top > limit or not tops[0] <= top < tops[1]:
                     continue
                 if (np.linalg.norm(self.centres - np.array(at), axis=1) < .66 * (self.radii + r)).any():
                     continue
@@ -310,6 +314,9 @@ def jetty():
     for s, off, over in ((5.2, .6, .34), (7.4, .75, .22), (10.3, .55, .36), (12.6, .8, .2), (15.4, .6, .32), (18.3, .7, .26)):
         p = START + ALONG * s - FRONT * (walk(s) + off)
         pile.lay(rng, p.x, p.y, .48, tumbled=.5, sink=.05, wedge=False, ceiling=LEDGE + over)
+    # The stones that only a low tide uncovers
+    pile.riprap(random.Random(13), (-6.8, 17.5), (-6.2, 1.4), 19.5, stones=DROWNED, tops=(LOWEST, .1))
+    pile.riprap(random.Random(14), (17.5, 40), (-3.4, 2.5), RUN, .5, DROWNED, (LOWEST, .1))
     print('JETTY', len(pile.bm.verts), 'vertices')
     return pile.finish()
 
@@ -819,17 +826,18 @@ def bake(objects, openings):
         bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
 
 
-def cull(o, cameras):
-    """Drops faces that no camera can see, above the water or mirrored in it."""
+def cull(o, cameras, floor=-.25):
+    """Drops faces that no camera can see, above the water or mirrored in it, and those below `floor`."""
     bm = bmesh.new()
     bm.from_mesh(o.data)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     tree = BVHTree.FromBMesh(bm)
 
     def seen(face):
-        if max(v.co.z for v in face.verts) < -.25:
+        if max(v.co.z for v in face.verts) < floor:
             return False
-        spots = [face.calc_center_median()] + [v.co.lerp(face.calc_center_median(), .1) for v in face.verts]
+        middle, corners = face.calc_center_median(), [v.co for v in face.verts]
+        spots = [middle] + [p.lerp(middle, t) for a, b in zip(corners, corners[1:] + corners[:1]) for p in (a, a.lerp(b, .5)) for t in (.08, .5)]
         for x, y, z in cameras:
             for camera in (Vector((x, y, z)), Vector((x, y, -z))):
                 if face.normal.dot(camera - spots[0]) > -.02 * (camera - spots[0]).length:
@@ -951,30 +959,6 @@ def stroll(tri):
     return np.array(out)
 
 
-SHORE = {'low': (-10, -4), 'size': (54, 10.5), 'cells': (270, 52), 'far': 2.5}
-
-
-def shoreline(o):
-    """How far each spot of water around the jetty is from the nearest stone, for the foam."""
-    mesh = o.data
-    mesh.calc_loop_triangles()
-    co = np.array([v.co[:] for v in mesh.vertices])
-    tri = co[np.array([t.vertices[:] for t in mesh.loop_triangles])]
-    cut = []
-    for t in tri[(tri[:, :, 2].min(1) < .02) & (tri[:, :, 2].max(1) > .02)]:
-        spots = [a + (b - a) * ((.02 - a[2]) / (b[2] - a[2])) for a, b in zip(t, np.roll(t, -1, 0)) if (a[2] - .02) * (b[2] - .02) < 0]
-        if len(spots) == 2:
-            cut += [spots[0][:2], spots[1][:2], (spots[0][:2] + spots[1][:2]) / 2]
-    cut = np.array(cut)
-    (w, h), (nx, ny) = SHORE['size'], SHORE['cells']
-    # Rows run away from the viewer in Blender, and towards the viewer on the page.
-    x = SHORE['low'][0] + (np.arange(nx) + .5) / nx * w
-    y = -SHORE['low'][1] - h + (np.arange(ny) + .5) / ny * h
-    spots = np.stack(np.meshgrid(x, y[::-1]), -1).reshape(-1, 2)
-    d = np.concatenate([np.sqrt(((part[:, None] - cut) ** 2).sum(2)).min(1) for part in np.array_split(spots, 48)])
-    return np.round(np.clip(d / SHORE['far'], 0, 1) * 255).astype(np.uint8)
-
-
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     glyphs, bulbs, rows = letters('JOSHUABUGARIN', ('JOSHUA BUGARIN', 'JOSHUA', 'BUGARIN'))
@@ -993,8 +977,8 @@ def main():
         o.location.y = 60 * (i + 1)
     bake([land, tower, openings, boat, bird, fair, seat], openings)
     coast = join_baked([land, tower, openings])
-    foam = shoreline(coast)
-    cull(coast, [(-9.2, -40, 2.5), (-9.2, -40, 2.9), (-12, -40, 3.1), (-9.2, -44, 4.5), (-4.4, -38, 4.4), (-4.4, -42, 6), (0, -38, 4.4), (-6, -40, 2.7)])
+    # The tide moves the jetty against the viewer, so some of these are lower and some higher than the eye ever is.
+    cull(coast, [(-9.2, -40, 1.9), (-9.2, -40, 2.5), (-9.2, -40, 3.1), (-12, -40, 3.1), (-9.2, -44, 4.5), (-4.4, -38, 3.8), (-4.4, -38, 5), (-4.4, -42, 6), (0, -38, 4.4), (-6, -40, 2.7)], LOWEST)
     cull(fair, [(10, -65, 1.4), (10.6, -65, 1.6), (10, -67, 2.4), (11.8, -75, 2.8), (11.6, -75, 3), (11.8, -78, 4)])
     models = {**{c: (o, 2, 1023) for c, o in glyphs.items()}, 'coast': (coast, 48, 4095), 'boardwalk': (fair, 32, 2047), 'wheel': (ring, 4, 511), 'gondola': (seat, 2, 255), 'sloop': (boat, 4, 1023), 'gull': (bird, 2, 511)}
     vertices, indices, parts, base, first = [], [], {}, 0, 0
@@ -1022,14 +1006,14 @@ def main():
     with open(os.path.join(HERE, 'data/ridge.json')) as f:
         ridge = np.array(list(json.load(f).values()))  # degrees above the horizon, far to near
     skyline = np.round(np.clip(ridge, 0, None).T * RISE * 65535).astype('<u2')
-    blob = gzip.compress(struct.pack('<IIII', base, first, len(spots), len(skyline)) + v + i + planes(spots) + planes(skyline) + planes(foam[:, None]), 9, mtime=0)
+    blob = gzip.compress(struct.pack('<IIII', base, first, len(spots), len(skyline)) + v + i + planes(spots) + planes(skyline), 9, mtime=0)
     with open(os.path.join(HERE, '../src/assets/coast.bin'), 'wb') as f:
         f.write(blob)
     layout = {row.replace(' ', '').lower(): [{'char': c, 'x': round(x, 3), 'half': round(w, 3)} for c, x, w in places] for row, places in rows.items()}
     hub = [round(HUB[0] - MIDDLE, 3), HUB[2], -HUB[1]]
     train = {'x': round(DIPPER - MIDDLE, 3), 'z': -NEAR, 'step': .2, 'length': LENGTH, 'heights': heights}
     with open(os.path.join(HERE, '../src/data/coast.json'), 'w') as f:
-        json.dump({'parts': parts, 'lights': lights, 'rows': layout, 'shore': SHORE, 'train': train, 'wheel': {'radius': WHEEL, 'hub': hub}, 'lamp': round(lamp, 3)}, f, separators=(',', ':'))
+        json.dump({'parts': parts, 'lights': lights, 'rows': layout, 'train': train, 'wheel': {'radius': WHEEL, 'hub': hub}, 'lamp': round(lamp, 3), 'bytes': len(blob)}, f, separators=(',', ':'))
         f.write('\n')
     os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'out/coast.blend'))
