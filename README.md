@@ -61,6 +61,13 @@ A still picture stands in for visitors who prefer reduced motion, have no WebGL2
 
 Without an answer the scene shows a calm day and says nothing about the bay. The tests answer in place of the service, so none of them depends on the weather.
 
+To run the page against your own copy of the service:
+
+```sh
+(cd sea && go run .) &
+PUBLIC_SEA_URL=http://localhost:8080/v1/sea npm run dev
+```
+
 ## Change the art
 
 You need Blender 4.5. The script uses Metal. On another GPU, change `compute_device_type` in `art/coast.py`.

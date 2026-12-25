@@ -54,7 +54,7 @@ export function parse(answer: unknown): Reading {
 /** Asks the service. No answer means that it can't be reached. */
 export async function read(): Promise<Reading | undefined> {
   try {
-    const response = await fetch('https://32-188-109-110.sslip.io/v1/sea', { signal: AbortSignal.timeout(8000) })
+    const response = await fetch(import.meta.env.PUBLIC_SEA_URL ?? 'https://32-188-109-110.sslip.io/v1/sea', { signal: AbortSignal.timeout(8000) })
     return parse(await response.json())
   } catch {
     return undefined
