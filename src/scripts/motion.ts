@@ -31,8 +31,8 @@ export const CROSS = (() => {
 /** The moment letter `index` is let go, in seconds after the scene arrives. They follow each other closely, left to right. */
 export const release = (index: number) => POP.start + index * POP.stagger
 
-/** When the middle of `count` letters, the first being number `first`, breaks the surface. The ripple starts then. */
-export const splash = (first: number, count: number) => release(first + (count - 1) / 2) + CROSS
+/** When the middle of `count` letters breaks the surface. The ripple starts then. */
+export const splash = (count: number) => release((count - 1) / 2) + CROSS
 
 /** The ripple: one long, slow swell that runs out from the name. It keeps its strength as far as the sloop, then dies away. */
 export const WAVE = { speed: 4.4, k: 0.4, width: 4.6, life: 10, near: 60, size: 0.5 }
@@ -48,33 +48,26 @@ export function ring(distance: number, age: number): [height: number, slope: num
   return [fall * height, fall * (slope - height / (2 * (WAVE.near + distance)))]
 }
 
-/** A line of letters on the water, from `left` to `right` at depth `z`. */
+/** The name as a line on the water, from `left` to `right` at depth `z`. A name in two rows has it between them. */
 export interface Row {
   left: number
   right: number
   z: number
-  /** How tall the ripple stands next to the row. */
+  /** How tall the ripple stands next to it. */
   size: number
-  /** Seconds since the scene arrived, when the row hit the water. */
+  /** Seconds since the scene arrived, when the name hit the water. */
   start: number
 }
 
-/** Height and slope of the ripple where a boat floats. The row is a line, so the ripple leaves it as a front, rounded at the ends. */
-export function surface(x: number, z: number, since: number, rows: readonly Row[]) {
-  let [y, dx, dz] = [0, 0, 0]
-  for (const row of rows) {
-    const age = since - row.start
-    if (age <= 0 || age > WAVE.life * 3) continue
-    const out = [x < row.left ? x - row.left : x > row.right ? x - row.right : 0, z - row.z] as const
-    const distance = Math.hypot(...out)
-    const [height, slope] = ring(distance, age)
-    y += row.size * height
-    if (distance > 0.02) {
-      dx += (row.size * slope * out[0]) / distance
-      dz += (row.size * slope * out[1]) / distance
-    }
-  }
-  return { y, dx, dz }
+/** Height and slope of the ripple where a boat floats. It leaves the line as a front, rounded at the ends. */
+export function surface(x: number, z: number, since: number, { left, right, z: depth, size, start }: Row) {
+  const age = since - start
+  if (age <= 0 || age > WAVE.life * 3) return { y: 0, dx: 0, dz: 0 }
+  const out = [x < left ? x - left : x > right ? x - right : 0, z - depth] as const
+  const distance = Math.hypot(...out)
+  const [height, slope] = ring(distance, age)
+  const push = distance > 0.02 ? (size * slope) / distance : 0
+  return { y: size * height, dx: push * out[0], dz: push * out[1] }
 }
 
 /** A boat is a damped pendulum with a period of about four seconds. The swell sets it rocking, and it keeps rocking a while after the swell has passed. */
@@ -83,12 +76,12 @@ export const ROCK = { omega: 1.7, zeta: 0.25, gain: 2.5, window: 12 }
 const sink = ROCK.zeta * ROCK.omega
 const swing = ROCK.omega * Math.sqrt(1 - ROCK.zeta ** 2)
 
-/** How far a boat at (x, z) leans because of the ripple, in radians, toward the row (`heel`) and along the row (`pitch`). Nothing is stored: it adds up the push the boat got over the last seconds. */
-export function rock(x: number, z: number, since: number, rows: readonly Row[]) {
+/** How far a boat at (x, z) leans because of the ripple, in radians, toward the name (`heel`) and along it (`pitch`). Nothing is stored: it adds up the push the boat got over the last seconds. */
+export function rock(x: number, z: number, since: number, row: Row) {
   let [heel, pitch] = [0, 0]
   const step = 0.05
   for (let at = Math.max(0, since - ROCK.window); at <= since; at += step) {
-    const { dx, dz } = surface(x, z, at, rows)
+    const { dx, dz } = surface(x, z, at, row)
     const response = Math.exp(-sink * (since - at)) * Math.sin(swing * (since - at)) * step
     heel += dz * response
     pitch += dx * response

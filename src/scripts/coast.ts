@@ -11,7 +11,6 @@ import { SHORE, shoreline } from './shore'
  */
 
 const BUOYS = 13
-const ROWS = 2
 /** The short ripples that ride on the swell, their height against its own. */
 const RIPPLE = { k: 2.3, width: 2, size: 0.35 }
 const glsl = (value: number) => (Number.isInteger(value) ? `${value}.` : String(Number(value.toFixed(5))))
@@ -316,8 +315,8 @@ uniform vec4 uWave[${WAVES}], uShore;
 uniform float uHeight[${WAVES}], uSand;
 uniform vec4 uBuoy[${BUOYS}]; // x, z, half its width, seconds since the letter was let go
 uniform float uPush[${BUOYS}]; // how big the letter is
-uniform vec4 uRow[${ROWS}]; // where a row of letters starts and ends, its depth, and seconds since it hit the water
-uniform float uPulse[${ROWS}]; // how tall the ripple from the row stands
+uniform vec4 uRow; // where the name starts and ends, its depth, and seconds since it hit the water
+uniform float uPulse; // how tall the ripple from it stands
 uniform sampler2D uMirror, uCoast;
 uniform vec2 uSize;
 out vec4 color;
@@ -359,14 +358,11 @@ void main() {
     }
   }
   // Then the whole name sends one swell out, front and back, as motion.ts has it. Short ripples ride on it and carry its foam. The boat is too heavy to feel those.
-  for (int j = 0; j < ${ROWS}; j++) {
-    vec4 row = uRow[j];
-    if (row.w <= 0.) continue;
-    vec2 q = vec2(vAt.x < row.x ? vAt.x - row.x : (vAt.x > row.y ? vAt.x - row.y : 0.), vAt.z - row.z);
-    float r = length(q), s = r - ${glsl(WAVE.speed)} * row.w;
-    if (abs(s) > ${glsl(3.2 * WAVE.width)}) continue;
-    vec2 away = q / max(r, .02);
-    float tall = exp(-row.w * row.w / ${glsl(WAVE.life ** 2)}) / sqrt(1. + r / ${glsl(WAVE.near)}) * uPulse[j];
+  vec2 q = vec2(vAt.x < uRow.x ? vAt.x - uRow.x : (vAt.x > uRow.y ? vAt.x - uRow.y : 0.), vAt.z - uRow.z);
+  float apart = length(q), s = apart - ${glsl(WAVE.speed)} * uRow.w;
+  if (uRow.w > 0. && abs(s) < ${glsl(3.2 * WAVE.width)}) {
+    vec2 away = q / max(apart, .02);
+    float tall = exp(-uRow.w * uRow.w / ${glsl(WAVE.life ** 2)}) / sqrt(1. + apart / ${glsl(WAVE.near)}) * uPulse;
     float keep = exp(-.3 * ${glsl(RIPPLE.k ** 2)} * dot(away * foot, away * foot));
     vec2 crests = train(s, ${glsl(RIPPLE.k)}, ${glsl(RIPPLE.width)}) * ${glsl(RIPPLE.size)} * keep;
     slope += away * tall * (train(s, ${glsl(WAVE.k)}, ${glsl(WAVE.width)}).y + crests.y);
@@ -467,7 +463,7 @@ const shots = {
     sun: [-0.02, 0.064],
     moon: [-0.1, 0.082],
     boat: { x: -7.6, z: -30, scale: 1.55 },
-    ripple: 0.35,
+    ripple: 0.55,
   },
 } satisfies Record<string, Shot>
 
@@ -681,21 +677,18 @@ function arrange(shot: Shot, { time, since, night, sea, boat }: Moment, waves: r
   const [lx, lz] = shot.lighthouse
   const after = (start: number, length: number) => 1 - (1 - clamp((since - start) / length)) ** 3
 
-  // Each row of letters hits the water as one, and sends one ripple out.
-  const ripples: Row[] = []
-  let count = 0
   const letters = shot.rows.flatMap(({ letters, z, scale }) => {
     const middle = (letters[0]!.x - letters[0]!.half + letters.at(-1)!.x + letters.at(-1)!.half) / 2
-    ripples.push({
-      left: (letters[0]!.x - letters[0]!.half - middle) * scale,
-      right: (letters.at(-1)!.x + letters.at(-1)!.half - middle) * scale,
-      z,
-      size: WAVE.size * shot.ripple,
-      start: splash(count, letters.length),
-    })
-    count += letters.length
-    return letters.map(({ char, x, half }) => ({ char, x: (x - middle) * scale, z, half, scale }))
+    return letters.map(({ char, x, half }) => ({ char, x: (x - middle) * scale, z, half: half * scale, scale }))
   })
+  // The whole name hits the water as one, and sends one ripple out.
+  const name: Row = {
+    left: Math.min(...letters.map(({ x, half }) => x - half)),
+    right: Math.max(...letters.map(({ x, half }) => x + half)),
+    z: (letters[0]!.z + letters.at(-1)!.z) / 2,
+    size: WAVE.size * shot.ripple,
+    start: splash(letters.length),
+  }
   const loose = since > 4 ? flicker(since, letters.length) : undefined
 
   const buoys = new Float32Array(BUOYS * 4)
@@ -717,7 +710,7 @@ function arrange(shot: Shot, { time, since, night, sea, boat }: Moment, waves: r
       lit: on,
       flick,
     })
-    buoys.set([x, z, half * scale, age], i * 4)
+    buoys.set([x, z, half, age], i * 4)
     pushes[i] = scale
   })
 
@@ -759,8 +752,8 @@ function arrange(shot: Shot, { time, since, night, sea, boat }: Moment, waves: r
   const span = across * (shot.eye[1] + 1 - z) + 1.5 * scale // the pointer can move the view a little to each side
   const bx = drift(x + boat.shift, time, span)
   const long = swell(waves, bx, z, eye - z, time)
-  const wash = surface(bx, z, since, ripples)
-  const lean = rock(bx, z, since, ripples.map((row) => ({ ...row, size: WAVE.size })))
+  const wash = surface(bx, z, since, name)
+  const lean = rock(bx, z, since, { ...name, size: WAVE.size })
   things.push({
     part: 'sloop',
     at: [bx, long.y + wash.y, z],
@@ -782,13 +775,7 @@ function arrange(shot: Shot, { time, since, night, sea, boat }: Moment, waves: r
       flap: 0.1 + beat * 0.45,
     })
   }
-  const rows = new Float32Array(ROWS * 4)
-  const pulses = new Float32Array(ROWS)
-  ripples.forEach(({ left, right, z, size, start }, i) => {
-    rows.set([left, right, z, since - start], i * 4)
-    pulses[i] = size
-  })
-  return { things, buoys, pushes, rows, pulses }
+  return { things, buoys, pushes, name }
 }
 
 export interface Moment {
@@ -884,7 +871,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, wired
     const wave = new Float32Array(waves.flatMap(({ x, z, speed, phase }) => [x, z, (phase - speed * time) % (2 * Math.PI), 0]))
     const heights = new Float32Array(waves.map(({ height }) => height))
     const tone = tonesAt(night)
-    const { buoys, pushes, rows, pulses, ...placed } = arrange(shot, moment, waves, lens[0], eye[2])
+    const { buoys, pushes, name, ...placed } = arrange(shot, moment, waves, lens[0], eye[2])
     things = placed.things
     const nightfall = clamp(night * 1.6 - 0.6)
 
@@ -994,8 +981,8 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, wired
     gl.uniform4f(at.uShore!, lx + SHORE.low[0], lz + SHORE.low[1], ...SHORE.size)
     gl.uniform4fv(at.uBuoy!, buoys)
     gl.uniform1fv(at.uPush!, pushes)
-    gl.uniform4fv(at.uRow!, rows)
-    gl.uniform1fv(at.uPulse!, pulses)
+    gl.uniform4f(at.uRow!, name.left, name.right, name.z, since - name.start)
+    gl.uniform1f(at.uPulse!, name.size)
     gl.uniform1f(at.uSand!, sand - settle * 0.16)
     gl.drawArrays(gl.TRIANGLES, 0, grid[0] * grid[1] * 6)
     share(pass.sky)
