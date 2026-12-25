@@ -94,7 +94,7 @@ Projects are listed newest first by the `started` date in their front matter, wh
 
 ## Deploy
 
-A push to `main` builds the site and publishes it to GitHub Pages. The workflow sets `SITE` and `BASE`, and `href()` in `src/data/site.ts` adds the base path to every link. The service in `sea/` runs on its own host and is deployed by hand.
+A push to `main` builds the site and publishes it to GitHub Pages. The workflow sets `SITE` and `BASE`, and `href()` in `src/data/site.ts` adds the base path to every link. The service in `sea/` runs beside Classmap Transit on one small server and is [deployed by hand](sea/README.md#deploy).
 
 ## Data
 
