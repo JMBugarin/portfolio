@@ -23,7 +23,7 @@ npm run e2e      # Playwright against the built site, needs Chrome and Playwrigh
 | `src/data/site.ts` | Name, links and toolbox |
 | `src/data/projects.ts` | Puts the projects in order, newest first |
 | `src/styles/site.css` | All the styles, with the colours at the top |
-| `src/components/` | The front page scene, the navigation, my portrait, the project cards and the contact footer |
+| `src/components/` | The scene, the navigation, my portrait, the project cards, the small diagrams and the contact footer |
 | `src/scripts/coast.ts` | The scene: colours, shaders, waves and drawing |
 | `src/scripts/motion.ts` | The letters' jump, the rings and the flicker. It needs no graphics, so the tests import it |
 | `src/scripts/sea.ts` | Turns the readings into the scene's swell and tide, and into words |
@@ -45,7 +45,7 @@ The jetty is a rubble core under a concrete walk, faced with quarry stone. From 
 
 Every colour in the scene has three values: morning, sunset and night. One number moves all of them, so the theme button can play a short sunset on the way from day to night. The palette is built on the lighthouse's teal: an aqua sky, teal water and green-grey hills, with the coral signs as the one warm colour by day.
 
-The water is a grid that six long waves push up and down. Twelve shorter waves only bend the light. The letters and the boat ride the same six waves, so they sit in the water. The longest of the six follows the buoy. The foam round the jetty comes from the shape of the stones at the height of the tide, so it moves when the tide does. For the reflections, the scene is first drawn upside down at half size.
+The water is a grid that six long waves push up and down. Twelve shorter waves only bend the light. The letters and the boat ride the same six waves, so they sit in the water. The first of the six is the swell, and it follows the buoy. The foam round the jetty comes from the shape of the stones at the height of the tide, so it moves when the tide does. For the reflections, the scene is first drawn upside down at half size.
 
 Each letter is a damped spring that starts under water. They are let go 0.035 s apart from left to right, so the name comes up almost as one. Together they send a single swell over the water, shaped like a stadium round the whole name. It is one broad crest, about eight letter heights across, and it moves at 4.4 letter heights a second. Short ripples ride on it so that you can see it pass. The water shader draws it, and the boat reads the same formula on the CPU. The swell pushes the boat like a pendulum with a period of about four seconds, so it starts to rock about five seconds after the name comes up and settles over the next eight. All the while the boat drifts to the right, behind the jetty, out of the picture and back in on the left. At night, about every five seconds, one letter's bulbs dip a few times, like a loose bulb. The schedule comes from a hash of the time, so it needs no state and `motion.ts` can be tested without a browser.
 
@@ -55,7 +55,7 @@ A still picture stands in for visitors who prefer reduced motion, have no WebGL2
 
 ## The real sea
 
-`sea/` is a Go service with no dependencies. It reads the buoy about every ten minutes and the gauge about every six, keeps the last good answers in memory and serves both as one short JSON document. The page can't read the buoy by itself, because NOAA sends that file without a CORS header. If the buoy goes quiet, the answer carries the age of its last reading, and after a day it is left out. If the gauge goes quiet, the service works out the level from NOAA's predicted tides. [`sea/README.md`](sea/README.md) has the rest.
+`sea/` is a Go service with no dependencies. It reads the buoy about every ten minutes and the gauge about every six, keeps the last good answers in memory and serves both as one short JSON document. The page can't read the buoy by itself, because NOAA sends that file without a CORS header. If the buoy goes quiet, the answer says when its last reading was, and after a day it is left out. If the gauge goes quiet, the service works out the level from NOAA's predicted tides. [`sea/README.md`](sea/README.md) has the rest.
 
 `sea.ts` puts the answer into the scene's units. The swell keeps its real direction, and its real period as long as that is between 5 and 22 seconds. Its length grows with the period and its height with the real height, at about a quarter of life size, and it may never get steep enough to tip a letter over. The tide moves the jetty instead of the water, so the name stays where it is in the window. A new reading takes eight seconds to arrive: the old swell lies down, the new one gets up, and the tide creeps over.
 
