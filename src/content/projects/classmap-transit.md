@@ -13,7 +13,7 @@ live:
   label: Classmap web map
   url: https://jmbugarin.github.io/ucsc-campus-router-v2/
 problem: Classmap's web map could only show scheduled bus times, and students care about the bus that is actually coming. METRO publishes a live GTFS-Realtime feed, but a feed snapshot can arrive late, twice, out of order or malformed, and a worker that stalls mid-job could publish old data over new. The map also needs an honest answer when predictions are missing, instead of a blank list or a stale time shown as live.
-solution: A Go service polls the feed and accepts each capture, its fetch record and a job in one transaction. Workers claim jobs with leases and fencing tokens, so a worker whose lease expired can't publish. Late, duplicate, conflicting and future-dated snapshots are classified instead of applied, and the live pointer never moves backwards. Every answer about buses says whether its data is fresh, stale or unavailable, and departures fall back to the published schedule when predictions aren't fresh. Replays run into their own namespace with a pinned clock and give the same fingerprint for the same inputs. I deployed it on one EC2 instance on November 17, 2026, then put a Caddy ingress in front that exposes only the routes the web map needs.
+solution: A Go service polls the feed and accepts each capture, its fetch record and a job in one transaction. Workers claim jobs with leases and fencing tokens, so a worker whose lease expired can't publish. Late, duplicate, conflicting and future-dated snapshots are classified instead of applied, and the live pointer never moves backwards. Every answer about buses says whether its data is fresh, stale or unavailable, and departures fall back to the published schedule when predictions aren't fresh. Replays run into their own namespace with a pinned clock and give the same fingerprint for the same inputs. I deployed it on one EC2 instance on November 17, 2026, then put a Caddy ingress in front that exposes only a short list of routes.
 flow:
   - - name: METRO's live feed
       does: Fetched once a minute.
@@ -26,9 +26,12 @@ flow:
 results:
   - "Load test from a machine in the same AWS zone: 100 requests/s for 10 minutes, departures p95 1.64 to 1.65 ms (1.46 to 1.50 ms with the response cache), 0 errors and 0 dropped requests in all 6 runs."
   - "Without the stop index, 70% of requests hit the 5 s statement timeout on 1M rows. From my home connection the indexed p95 was 36 ms, almost all of it network."
+  - "First 30 days live, from November 17 to December 17: its predictions were fresh 66.8% of the time. For the first 20 days that was 99.6%, and then the disk filled up. The 30 days cost about $17 at list prices."
   - "Recovery drill on the cloud host: after destroying the database volume, the service was ready again in 18.0 s and published fresh data in 19.6 s. 305 s of history was lost, which is the time since the last off-host backup."
-  - "33 Go tests run with the race detector against a real PostgreSQL in CI, including two fuzz targets and a check that the served routes match the OpenAPI spec. The operator page has 4 Vitest and 6 Playwright tests."
+  - "48 Go tests run with the race detector against a real PostgreSQL in CI, including two fuzz targets and a check that the served routes match the OpenAPI spec. The operator page has 4 Vitest and 6 Playwright tests."
 struggles:
+  - issue: "On December 7 the disk filled up and PostgreSQL went down for 17 days. The daily cleanup had been failing since November 27, because its deletes ran past the 5 s statement timeout meant for API queries. It stopped at that error every day, so old backups were never deleted either, and nothing was set up to tell me."
+    fix: "The cleanup now runs without that timeout. It deletes old backups before it makes a new one, and won't start a backup that doesn't fit. A check from outside runs every 15 minutes and emails me when something is wrong. No stored data was lost, but nearly all of the feed from those 17 days is gone."
   - issue: "The recovery drill exposed a bug. Generation ids came from a sequence, and restoring an older backup rewound it, so ids 7 to 12 were reissued for different data. A client that cached an id could see the same id for different data."
     fix: "New ids take the larger of the next sequence value and the database clock in microseconds, then move the sequence up to match. A restore can rewind a sequence but not the clock. A test rewinds the sequence and deletes a published capture, the way a restore does, and checks the next id is larger."
   - issue: "The first schedule import on the cloud host failed. The 5 s statement timeout cancelled the 235,038-row stop-times COPY, though the whole import took about 2.5 s on my laptop."
@@ -37,7 +40,7 @@ struggles:
     fix: "I froze a new protocol and pushed it before sending any load, then ran k6 from an instance in the host's subnet. In-zone TCP connects take about 0.3 ms, so the service's own p95 is about 1.65 ms. I deleted the load instance and its rules afterwards."
 next:
   - "Copy backups off the host automatically. Daily dumps sit on the same volume today, so a lost volume loses everything since the last manual copy."
-  - "Measure uptime, cost and real traffic. None of them have been recorded yet."
+  - "Measure a second 30 days, from December 26 to January 24, with the outside check watching. Count requests too, which nothing does yet."
   - "Benchmark through Caddy and TLS. The fast numbers bypass the ingress, and real users pay for TLS and their own internet path."
   - "Sample bus occupancy during the day. The feed reports it, but it has only been checked at night."
   - "Support a second agency. It handles only METRO today."
@@ -54,11 +57,11 @@ media:
 
 - **Correctness in the database.** Acceptance, fencing and publication are transactions with row locks, so a crash or a stalled worker can't leave half a result or publish old data.
 - **Say how fresh the data is.** Bus data is marked fresh, stale or unavailable from the feed's own time, even on a cache hit.
-- **Expose as little as possible.** The API listens on localhost. The public ingress forwards only departures, feed status, vehicles, alerts and two opt-in posts; admin and operator routes need SSH.
+- **Expose as little as possible.** The API listens on localhost. The public ingress exposes only departures, feed status, vehicles, alerts, two opt-in posts, a status file for the outside check and the wave readings for this site. Admin and operator routes need SSH.
 - **Freeze protocols before measuring.** Each benchmark's protocol was committed before its measured runs, and the raw output is in the repo.
 
 ### Limits
 
-- One agency and one small server, with no measured uptime, cost or traffic yet.
+- One agency and one small server. Its predictions were fresh 66.8% of the time in its first 30 days, and requests aren't counted yet.
 - The benchmarks use synthetic data and skip the TLS ingress.
 - Automated backups stay on the server's own disk.
