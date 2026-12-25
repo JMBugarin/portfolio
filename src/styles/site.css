@@ -298,6 +298,7 @@ footer {
 }
 .scene.live canvas {
   opacity: 1;
+  touch-action: pan-y; /* a sideways drag pulls the boat */
 }
 .frame {
   /* Pixels per tangent. The name fills the width, as long as the lighthouse stays below the navigation. */
@@ -331,6 +332,10 @@ footer {
 }
 .pitch {
   position: relative;
+  pointer-events: none; /* it lies over the lighthouse and the boat */
+}
+.pitch :is(p, a) {
+  pointer-events: auto;
 }
 .pitch p {
   max-width: 21em;

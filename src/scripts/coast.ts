@@ -1,5 +1,6 @@
 import meshUrl from '../assets/coast.bin?url'
 import model from '../data/coast.json'
+import type { Boat } from './hands'
 import { brightness, CROSS, drift, flicker, pop, release, rock, splash, surface, WAVE, type Row } from './motion'
 import { FADE, LONG, swell, WAVES, wavesOf, type Sea, type Wave } from './sea'
 import { SHORE, shoreline } from './shore'
@@ -598,7 +599,7 @@ const steady: [number, number, number] = [1, 1, 1]
 const [warm, green, warmGlass, greenGlass, offGlass, signGlass] = [[1, 0.74, 0.42], [0.5, 1, 0.8], [1, 0.96, 0.84], [0.85, 1, 0.93], [0.93, 0.84, 0.7], [0.98, 0.8, 0.72]].map((color) => new Float32Array(color))
 
 /** Where everything is at a moment. The scene arrives over the first few seconds. */
-function arrange(shot: Shot, { time, since, night, sea }: Moment, waves: readonly Wave[], across: number, eye: number) {
+function arrange(shot: Shot, { time, since, night, sea, boat }: Moment, waves: readonly Wave[], across: number, eye: number) {
   const things: Thing[] = []
   const [lx, lz] = shot.lighthouse
   const after = (start: number, length: number) => 1 - (1 - clamp((since - start) / length)) ** 3
@@ -679,7 +680,7 @@ function arrange(shot: Shot, { time, since, night, sea }: Moment, waves: readonl
   // It comes from the viewer, so a real hull would roll toward and away from us. Most of the rock is drawn as a sway in the picture instead.
   const { x, z, scale } = shot.boat
   const span = across * (shot.eye[1] + 1 - z) + 1.5 * scale // the pointer can move the view a little to each side
-  const bx = drift(x, time, span)
+  const bx = drift(x + boat.shift, time, span)
   const long = swell(waves, bx, z, eye - z, time)
   const wash = surface(bx, z, since, ripples)
   const lean = rock(bx, z, since, ripples.map((row) => ({ ...row, size: WAVE.size })))
@@ -688,7 +689,7 @@ function arrange(shot: Shot, { time, since, night, sea }: Moment, waves: readonl
     at: [bx, long.y + wash.y, z],
     scale,
     level: long.y + wash.y,
-    turn: turn(long.dz * 0.6 + lean.heel * 0.4, 0.35 + 0.12 * Math.sin(time * 0.04 + 1), long.dx * 0.6 + lean.pitch + lean.heel - 0.02),
+    turn: turn(long.dz * 0.6 + lean.heel * 0.4, 0.35 + 0.12 * Math.sin(time * 0.04 + 1), long.dx * 0.6 + lean.pitch + lean.heel + boat.tug - 0.02),
   })
 
   // Gulls wheel around the lighthouse. They glide, then beat their wings for a moment.
@@ -722,12 +723,20 @@ export interface Moment {
   /** Where the pointer moves the view. */
   look: { x: number; y: number }
   sea: Sea
+  boat: Boat
 }
 
 export interface Coast {
   draw(moment: Moment): void
   resize(sharpness: number): void
+  /** What a hand can take hold of at a spot of the picture, given as shares of its width and height. */
+  at(x: number, y: number): 'boat' | 'lighthouse' | undefined
+  /** How many letter heights the picture is wide where the sloop is. */
+  reach(): number
 }
+
+/** The room the sloop and the lighthouse take up: from left to right, and from bottom to top. */
+const rooms = { sloop: [-1.3, 1.6, -0.3, 3.9], coast: [-1.2, 1.2, 1.3, 7.9] } as const
 
 /** The live scene. It lines up with the frame around the still picture, which site.css sizes. */
 export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signal: AbortSignal): Promise<Coast> {
@@ -753,6 +762,8 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
   let sand = 0.02
   /** The height of the water the foam was last drawn for. */
   let flooded = NaN
+  let eye: Spot = [0, 0, 0]
+  let things: Thing[] = []
 
   function resize(sharpness: number) {
     const { clientWidth: width, clientHeight: height } = canvas
@@ -787,14 +798,15 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     const [w, h] = [canvas.width, canvas.height]
     if (!(Math.abs(sea.tide - flooded) < 0.03)) shapes.flood((flooded = sea.tide))
     const settle = (1 - clamp(since / 2.8)) ** 3
-    const eye: Spot = [look.x * shot.frame.across, shot.eye[0] + look.y * 0.2 + settle * 1.6, shot.eye[1] + settle * 4]
+    eye = [look.x * shot.frame.across, shot.eye[0] + look.y * 0.2 + settle * 1.6, shot.eye[1] + settle * 4]
     const [lx, lz] = shot.lighthouse
     const angle = (time / 20) * 2 * Math.PI + 0.6
     const waves = wavesOf(sea)
     const wave = new Float32Array(waves.flatMap(({ x, z, speed, phase }) => [x, z, (phase - speed * time) % (2 * Math.PI), 0]))
     const heights = new Float32Array(waves.map(({ height }) => height))
     const tone = tonesAt(night)
-    const { things, buoys, pushes, rows, pulses } = arrange(shot, moment, waves, lens[0], eye[2])
+    const { buoys, pushes, rows, pulses, ...placed } = arrange(shot, moment, waves, lens[0], eye[2])
+    things = placed.things
     const nightfall = clamp(night * 1.6 - 0.6)
 
     const share = ({ program, at }: Pass, pixel = lens[3]) => {
@@ -888,5 +900,18 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, signa
     objects(1)
   }
 
-  return { draw, resize }
+  function at(x: number, y: number) {
+    const side = (x * 2 - 1) * lens[0]
+    const up = (1 - y * 2) * lens[1] + lens[2]
+    const inside = (part: keyof typeof rooms) =>
+      things.some(({ part: name, at, scale }) => {
+        const far = eye[2] - at[2]
+        const [across, above] = [(eye[0] + side * far - at[0]) / scale, (eye[1] + up * far - at[1]) / scale]
+        const [left, right, low, high] = rooms[part]
+        return name === part && across > left && across < right && above > low && above < high
+      })
+    return inside('coast') ? 'lighthouse' : inside('sloop') ? 'boat' : undefined
+  }
+
+  return { draw, resize, at, reach: () => 2 * lens[0] * (eye[2] - shot.boat.z) }
 }

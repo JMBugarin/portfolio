@@ -200,6 +200,64 @@ test('low tide uncovers the jetty', { tag: '@firefox' }, async ({ browser }) => 
   expect(out).toBeGreaterThan(3 * Math.max(half, full))
 })
 
+/** Where the pointer finds something it can take hold of, along a line across the picture. */
+async function find(page: Page, cursor: string, y: number) {
+  const canvas = page.locator('.scene canvas')
+  const found: number[] = []
+  for (let x = 10; x < 1280; x += 20) {
+    await page.mouse.move(x, y)
+    if ((await canvas.evaluate((el) => el.style.cursor)) === cursor) found.push(x)
+  }
+  expect(found.length, cursor).toBeGreaterThan(1)
+  return (found[0]! + found.at(-1)!) / 2
+}
+
+/** Notes on the page when the horn sounds. */
+const hear = (page: Page) =>
+  page.addInitScript(() => {
+    const start = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (when) {
+      document.documentElement.dataset.horn = 'sounded'
+      start.call(this, when)
+    }
+  })
+
+test('on a phone, a tap finds the boat and the lighthouse where they are drawn', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: phone, isMobile: true, hasTouch: true })
+  await hear(page)
+  await page.goto('/')
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  const html = page.locator('html')
+  await page.waitForTimeout(1500)
+  await page.touchscreen.tap(195, 330) // the sky between them
+  await page.touchscreen.tap(125, 445) // the hull
+  await expect(html).toHaveAttribute('data-horn', 'sounded')
+  await expect(html).not.toHaveAttribute('data-theme')
+  await page.touchscreen.tap(273, 430) // the foot of the tower
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await page.close()
+})
+
+test('the boat can be pulled along and sounds its horn, and the lighthouse turns day into night', { tag: '@firefox' }, async ({ page }) => {
+  await hear(page)
+  await page.goto('/')
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  const html = page.locator('html')
+  const boat = await find(page, 'grab', 360)
+  await page.mouse.move(boat, 360)
+  await page.mouse.down()
+  await page.mouse.move(boat + 220, 360, { steps: 8 })
+  await page.waitForTimeout(1200)
+  await page.mouse.up()
+  const now = await find(page, 'grab', 360)
+  expect(now - boat).toBeGreaterThan(180)
+  expect(await html.getAttribute('data-horn')).toBeNull()
+  await page.mouse.click(now, 360)
+  await expect(html).toHaveAttribute('data-horn', 'sounded')
+  await page.mouse.click(await find(page, 'pointer', 300), 300)
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+})
+
 test('the bulbs are dark by day and lit by night', async ({ browser }) => {
   const lit = async (colorScheme: 'light' | 'dark') => {
     const page = await browser.newPage({ colorScheme })

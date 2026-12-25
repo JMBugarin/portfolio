@@ -1,4 +1,5 @@
 import type { Coast } from './coast'
+import { hands } from './hands'
 import { between, CALM, read, report, seaOf } from './sea'
 import { isDark } from './site'
 
@@ -66,9 +67,10 @@ function tick(now: number) {
     scene.resize(sharpness)
   }
 
-  scene.draw({ time: clock, since, night: night * night * (3 - 2 * night), look, sea: between(before, after, turned) })
+  const pulled = hand.follow(step)
+  scene.draw({ time: clock, since, night: night * night * (3 - 2 * night), look, sea: between(before, after, turned), boat: hand.boat })
   show(true)
-  if (seen && (playing || night !== goal)) request = requestAnimationFrame(tick)
+  if (seen && (playing || pulled || night !== goal)) request = requestAnimationFrame(tick)
 }
 
 function wake() {
@@ -76,6 +78,8 @@ function wake() {
   last = performance.now()
   request = requestAnimationFrame(tick)
 }
+
+const hand = hands(canvas, () => scene, wake)
 
 async function load() {
   loading = new AbortController()
