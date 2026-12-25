@@ -8,8 +8,8 @@ const swell = { state: 'fresh', at: ago(0.5), height_m: 2.1, period_s: 17, from_
 const low = { state: 'fresh', at: ago(0.1), level_m: -0.592, trend: 'falling', next: { type: 'low', at: ago(-1), level_m: -0.6 } }
 
 /** Answers for the service that reads the buoy, so that no test depends on the weather. Without an answer it is down. */
-const say = (page: Page, answer?: object) =>
-  page.route('**/v1/sea', (route) => (answer ? route.fulfill({ json: answer, headers: { 'access-control-allow-origin': '*' } }) : route.abort()))
+const say = (page: Page, answer?: object, status = 200) =>
+  page.route('**/v1/sea', (route) => (answer ? route.fulfill({ status, json: answer, headers: { 'access-control-allow-origin': '*' } }) : route.abort()))
 
 const test = base.extend<object, { browser: Browser }>({
   browser: [
@@ -183,8 +183,15 @@ test('the front page says what the buoy and the gauge read, and how old an old r
   await page.reload()
   await expect(line).toHaveText('Monterey Bay, 5 hours ago: 7 ft waves every 17 seconds. How I made this')
 
-  for (const answer of [silent, undefined, { waves: 'soup', tide: { state: 'fresh', at: 'yesterday', level_m: null } }]) {
-    await say(page, answer)
+  const nothing: [answer?: object, status?: number][] = [
+    [silent],
+    [],
+    [{ waves: 'soup', tide: { state: 'fresh', at: 'yesterday', level_m: null } }],
+    [{ waves: { ...swell, at: '2000-01-01T00:00:00Z' }, tide: { ...low, at: ago(3) } }],
+    [{ waves: swell, tide: low }, 503],
+  ]
+  for (const [answer, status] of nothing) {
+    await say(page, answer, status)
     await page.reload()
     await expect(page.locator('.scene')).toHaveClass(/live/)
     await expect(line).toHaveText('How I made this')
@@ -325,20 +332,25 @@ test('a machine that is too slow for the live scene gets the still picture', asy
 test('after hours with the lid closed the scene is as sharp as before, and asks for a new reading', async ({ page }) => {
   let asked = 0
   let up = true
+  const start = Date.now()
+  let later = 0
+  const then = (hours: number) => new Date(start + later + hours * HOUR).toISOString()
   await page.route('**/v1/sea', (route) => {
     asked++
-    return up ? route.fulfill({ json: { waves: swell, tide: low }, headers: { 'access-control-allow-origin': '*' } }) : route.abort()
+    const answer = { waves: { ...swell, at: then(-0.5) }, tide: { ...low, at: then(-0.1), next: { ...low.next, at: then(1) } } }
+    return up ? route.fulfill({ json: answer, headers: { 'access-control-allow-origin': '*' } }) : route.abort()
   })
-  await page.clock.install({ time: 0 })
+  await page.clock.install({ time: start })
   await page.goto('/')
   const scene = page.locator('.scene')
   await expect(scene).toHaveClass(/live/)
-  await page.clock.pauseAt(60_000)
+  await page.clock.pauseAt(start + 60_000)
   await page.clock.runFor(1_000)
   const width = () => scene.locator('canvas').evaluate((el: HTMLCanvasElement) => el.width)
   const before = await width()
   expect(asked).toBe(1)
-  await page.clock.fastForward(3 * HOUR)
+  later = 3 * HOUR
+  await page.clock.fastForward(later)
   await page.clock.runFor(6_000)
   await expect(scene).toHaveClass(/live/)
   expect(await width()).toBe(before)

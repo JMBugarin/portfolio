@@ -25,27 +25,36 @@ export interface Reading {
   tide?: Tide
 }
 
+const HOUR = 3_600_000
+/** Hours by which a visitor's clock may be off. */
+const SPARE = 1
+
 type Fields = Record<string, unknown>
 const fields = (value: unknown): Fields => (typeof value === 'object' && value !== null ? (value as Fields) : {})
 const number = (value: unknown, low: number, high: number) => (typeof value === 'number' && value >= low && value <= high ? value : undefined)
-const date = (value: unknown) => (typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? new Date(value) : undefined)
+/** A time, if it is at most so many hours before now and so many after it. */
+const time = (value: unknown, now: number, before: number, after: number) => {
+  const at = typeof value === 'string' ? Date.parse(value) : NaN
+  return at >= now - (before + SPARE) * HOUR && at <= now + (after + SPARE) * HOUR ? new Date(at) : undefined
+}
 
-/** The service's answer, without whatever is missing or makes no sense. */
-export function parse(answer: unknown): Reading {
+/** The service's answer, without whatever is missing, out of date or makes no sense. The limits are the service's own. */
+export function parse(answer: unknown, now = Date.now()): Reading {
   const { waves: w, tide: t } = fields(answer)
   const [waves, tide] = [fields(w), fields(t)]
   const reading: Reading = {}
 
-  const [seen, height, period] = [date(waves.at), number(waves.height_m, 0, 20), number(waves.period_s, 1, 30)]
+  const [seen, height, period] = [time(waves.at, now, 24, 0), number(waves.height_m, 0, 20), number(waves.period_s, 1, 30)]
   if ((waves.state === 'fresh' || waves.state === 'stale') && seen && height !== undefined && period !== undefined) {
-    reading.waves = { state: waves.state, at: seen, height, period, from: number(waves.from_deg, 0, 360) }
+    const state = time(waves.at, now, 2, 0) ? waves.state : 'stale'
+    reading.waves = { state, at: seen, height, period, from: number(waves.from_deg, 0, 360) }
   }
 
-  const [at, level] = [date(tide.at), number(tide.level_m, -3, 5)]
+  const [at, level] = [time(tide.at, now, 0.75, 0), number(tide.level_m, -3, 5)]
   if ((tide.state === 'fresh' || tide.state === 'predicted') && at && level !== undefined) {
     reading.tide = { state: tide.state, at, level }
     const next = fields(tide.next)
-    const [when, then] = [date(next.at), number(next.level_m, -3, 5)]
+    const [when, then] = [time(next.at, now, 0, 24), number(next.level_m, -3, 5)]
     if ((next.type === 'high' || next.type === 'low') && when && then !== undefined) reading.tide.next = { type: next.type, at: when, level: then }
   }
   return reading
@@ -55,7 +64,7 @@ export function parse(answer: unknown): Reading {
 export async function read(): Promise<Reading | undefined> {
   try {
     const response = await fetch(import.meta.env.PUBLIC_SEA_URL ?? 'https://32-188-109-110.sslip.io/v1/sea', { signal: AbortSignal.timeout(8000) })
-    return parse(await response.json())
+    return response.ok ? parse(await response.json()) : undefined
   } catch {
     return undefined
   }
@@ -162,7 +171,6 @@ export function between(from: Sea, to: Sea, t: number): Sea {
   return { ...(t < 0.5 ? from : to), strength: same ? 1 : smooth(Math.abs(1 - 2 * t)), tide: from.tide + (to.tide - from.tide) * smooth(t) }
 }
 
-const HOUR = 3_600_000
 const clock = (at: Date) => at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
 const winds = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
 
@@ -178,9 +186,9 @@ export function report({ waves, tide }: Reading, now = Date.now()) {
     sentence: waves?.state === 'stale' ? `Monterey Bay, ${hours} hours ago: ${swell(' waves')}.` : live && `Live from Monterey Bay: ${live}.`,
     waves: waves
       ? `${swell('')}${waves.from === undefined ? '' : `, from the ${winds[Math.round(waves.from / 45) % 8]}`}. The buoy reported this at ${clock(waves.at)}${waves.state === 'stale' ? `, ${hours} hours ago, and has been quiet since` : ''}.`
-      : 'The buoy has no recent reading, so the scene shows a calm day.',
+      : 'There is no recent reading from the buoy, so the scene shows a calm day.',
     tide: tide
       ? `${((Math.round(tide.level * 32.81) || 0) / 10).toFixed(1).replace('-', '−')} ft${tide.next ? `, ${turning} until ${clock(tide.next.at)}` : ''}. ${tide.state === 'fresh' ? `The gauge reported this at ${clock(tide.at)}.` : 'The gauge is quiet, so this comes from the predicted tides.'}`
-      : 'The gauge has no recent reading, so the scene shows the average tide.',
+      : 'There is no recent reading from the gauge, so the scene shows the average tide.',
   }
 }

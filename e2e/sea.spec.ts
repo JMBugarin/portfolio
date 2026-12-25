@@ -13,28 +13,39 @@ const tide = (level: number): Reading => ({ tide: { state: 'fresh', at: new Date
 
 test.describe('the reading', () => {
   test('comes out of the answer whole', () => {
-    const { waves, tide } = parse(answer)
+    const { waves, tide } = parse(answer, now)
     expect(waves).toEqual({ state: 'fresh', at: new Date(answer.waves.at), height: 2.1, period: 17, from: 292 })
     expect(tide?.next).toEqual({ type: 'low', at: new Date(answer.tide.next.at), level: -0.559 })
   })
 
   test('leaves out what is missing or makes no sense', () => {
     for (const nothing of [undefined, null, 'soup', 7, [], {}, { waves: null, tide: 3 }, { waves: { state: 'unavailable' }, tide: { state: 'unavailable' } }]) expect(parse(nothing)).toEqual({})
-    for (const wrong of [{ height_m: '2' }, { height_m: -1 }, { height_m: NaN }, { height_m: 99 }, { period_s: 0 }, { at: 'noon' }, { state: 'lovely' }]) expect(parse({ waves: { ...answer.waves, ...wrong } })).toEqual({})
-    expect(parse({ waves: { ...answer.waves, from_deg: 400 } }).waves?.from).toBeUndefined()
-    expect(parse({ tide: { ...answer.tide, next: { type: 'middling' } } }).tide?.next).toBeUndefined()
+    for (const wrong of [{ height_m: '2' }, { height_m: -1 }, { height_m: NaN }, { height_m: 99 }, { period_s: 0 }, { at: 'noon' }, { state: 'lovely' }]) expect(parse({ waves: { ...answer.waves, ...wrong } }, now)).toEqual({})
+    expect(parse({ waves: { ...answer.waves, from_deg: 400 } }, now).waves?.from).toBeUndefined()
+    expect(parse({ tide: { ...answer.tide, next: { type: 'middling' } } }, now).tide?.next).toBeUndefined()
+  })
+
+  test('is not live when it is old, whatever the answer calls it', () => {
+    const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString()
+    const seen = (hours: number) => parse({ waves: { ...answer.waves, at: at(hours) } }, now).waves?.state
+    expect([-0.5, -2, -5, -24].map(seen)).toEqual(['fresh', 'fresh', 'stale', 'stale'])
+    expect([-26, 2].map(seen)).toEqual([undefined, undefined])
+    expect(parse({ waves: { ...answer.waves, at: '2000-01-01T00:00:00Z' }, tide: { ...answer.tide, at: '2000-01-01T00:00:00Z' } }, now)).toEqual({})
+    const level = (hours: number) => parse({ tide: { ...answer.tide, at: at(hours) } }, now).tide?.level
+    expect([-0.7, -3, 2].map(level)).toEqual([answer.tide.level_m, undefined, undefined])
+    expect(parse({ tide: { ...answer.tide, next: { ...answer.tide.next, at: at(-2) } } }, now).tide?.next).toBeUndefined()
   })
 
   test('is put in plain words, with its age when it is old', () => {
-    const fresh = report(parse(answer), now)
+    const fresh = report(parse(answer, now), now)
     expect(fresh.sentence).toBe('Live from Monterey Bay: 7 ft waves every 17 seconds, tide falling.')
     expect(fresh.waves).toBe('7 ft every 17 seconds, from the west. The buoy reported this at 3:30 PM.')
     expect(fresh.tide).toBe('−0.6 ft, falling until 5:06 PM. The gauge reported this at 3:48 PM.')
-    const old = report(parse({ waves: { ...answer.waves, state: 'stale', at: '2026-12-24T13:00:00Z' }, tide: { ...answer.tide, state: 'predicted' } }), now)
+    const old = report(parse({ waves: { ...answer.waves, state: 'stale', at: '2026-12-24T13:00:00Z' }, tide: { ...answer.tide, state: 'predicted' } }, now), now)
     expect(old.sentence).toContain('11 hours ago')
     expect(old.waves).toContain('11 hours ago')
     expect(old.tide).toContain('predicted tides')
-    expect(report(parse({ tide: answer.tide }), now).sentence).toBe('Live from Monterey Bay: tide falling.')
+    expect(report(parse({ tide: answer.tide }, now), now).sentence).toBe('Live from Monterey Bay: tide falling.')
     expect(report(tide(-0.01), now).tide).toMatch(/^0\.0 ft\. /)
     expect(report({}, now).sentence).toBe('')
   })

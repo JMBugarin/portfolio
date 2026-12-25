@@ -59,7 +59,7 @@ A still picture stands in for visitors who prefer reduced motion, have no WebGL2
 
 `sea.ts` puts the answer into the scene's units. The swell keeps its real period and direction. Its length grows with the period and its height with the real height, at about a quarter of life size, and it may never get steep enough to tip a letter over. The tide moves the jetty instead of the water, so the name stays where it is in the window. A new reading takes eight seconds to arrive: the old swell lies down, the new one gets up, and the tide creeps over.
 
-Without an answer the scene shows a calm day and says nothing about the bay. The tests answer in place of the service, so none of them depends on the weather.
+Without an answer, or with one that is out of date, the scene shows a calm day and says nothing about the bay. The tests answer in place of the service, so none of them depends on the weather.
 
 To run the page against your own copy of the service:
 
