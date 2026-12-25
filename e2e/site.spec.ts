@@ -177,6 +177,24 @@ test('the front page says what the buoy and the gauge read, and how old an old r
   }
 })
 
+test('on a phone, the reading arrives without moving the page', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: phone })
+  let send = () => {}
+  const later = new Promise<void>((done) => (send = done))
+  await page.route('**/v1/sea', async (route) => {
+    await later
+    await route.fulfill({ json: { waves: swell, tide: low }, headers: { 'access-control-allow-origin': '*' } })
+  })
+  await page.goto('/')
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  const heading = page.getByRole('heading', { name: 'Projects', exact: true })
+  const before = await heading.boundingBox()
+  send()
+  await expect(page.locator('.caption')).toContainText('tide falling')
+  expect(await heading.boundingBox()).toEqual(before)
+  await page.close()
+})
+
 test('low tide uncovers the jetty', { tag: '@firefox' }, async ({ browser }) => {
   // Weed grows on the stones that stand in the water most of the time. It is greener than any other stone.
   const weed = async (level: number) => {
