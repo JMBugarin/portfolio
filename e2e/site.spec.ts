@@ -99,6 +99,7 @@ test('one page fades into the next', async ({ page }) => {
   await page.addInitScript(() => addEventListener('pagereveal', ({ viewTransition }) => (document.documentElement.dataset.fades = String(!!viewTransition))))
   await page.goto('/')
   for (const [link, title] of [['How I made this', /^How I made this/], ['About', /^Joshua Bugarin/], ['How I made this', /^How I made this/]] as const) {
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })) // the scene sleeps while it is off screen
     await expect(page.locator('.scene')).toHaveClass(/live/)
     await page.getByRole('link', { name: link, exact: true }).click()
     await expect(page).toHaveTitle(title)
