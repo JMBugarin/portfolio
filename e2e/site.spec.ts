@@ -678,6 +678,8 @@ test('reads and works without scripts', async ({ browser }) => {
   await expect(page.getByRole('img', { name: picture })).toBeVisible()
   await expect(page.locator('.theme')).toBeHidden()
   await page.goto('/bay/')
+  await expect(page.getByText('With JavaScript on')).toBeVisible()
+  await expect(page.getByText('Asking the buoy')).toBeHidden()
   await expect(page.getByRole('slider')).toBeHidden()
   await expect(page.getByText('Drag the handle')).toBeHidden()
   await expect(page.getByText('Your browser')).toBeVisible()

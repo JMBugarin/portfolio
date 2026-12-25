@@ -444,6 +444,10 @@ footer {
 .caption a {
   white-space: nowrap;
 }
+:root:not(.js) .asks,
+:root.js .mute {
+  display: none;
+}
 /* Words that only make sense next to the running scene */
 :root:is(:not(.js), :has(.still)) .running {
   display: none;
