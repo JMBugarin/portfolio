@@ -33,6 +33,17 @@ body {
   text-wrap: pretty;
   -webkit-font-smoothing: antialiased;
 }
+@supports (-webkit-touch-callout: none) {
+  /* iPhones paint the strip behind the clock with the body's colour, or with the one behind it when the body only has an image. On its side, a phone would paint both ends of the page too. */
+  @media (orientation: portrait) {
+    html {
+      background: var(--bar);
+    }
+    body {
+      background: linear-gradient(var(--page), var(--page));
+    }
+  }
+}
 img,
 svg,
 video,
