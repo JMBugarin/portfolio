@@ -7,6 +7,8 @@ import { href, site } from '../data/site'
 import Base from '../layouts/Base.astro'
 
 const projects = await newestFirst()
+const featured = projects.findIndex((project) => project.id === 'pacer')
+if (featured > 0) projects.unshift(...projects.splice(featured, 1))
 const person = {
   '@context': 'https://schema.org',
   '@type': 'Person',

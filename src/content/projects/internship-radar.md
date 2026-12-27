@@ -2,7 +2,7 @@
 title: Internship Radar
 started: 2026-12-11
 tint: ['#e2deec', '#474763']
-summary: Checks two public internship lists through the day and ranks the roles that fit.
+summary: Scans 2 public internship lists 29 times a day and ranks openings against a résumé.
 description: Checks two public internship lists through the day, keeps the software roles that fit, ranks them against a résumé profile and can alert your phone. It's a template anyone can copy.
 result:
   value: 29 scans

@@ -2,25 +2,25 @@
 title: Classmap
 started: 2026-10-07
 tint: ['#dfe8d3', '#3e5049']
-summary: Puts a class schedule on the campus map, with directions to the door nearest each room.
+summary: Maps all 87 official UCSC classrooms and routes students to the nearest entrance.
 description: Puts a UC Santa Cruz class schedule on a campus map, with walking and bus directions that end at the door nearest each classroom.
 result:
   value: 87 of 87
   label: official classrooms resolve to a building, a room and a position.
-stack: [Flutter, Dart, Swift, TypeScript, React, MapLibre, React Native]
+stack: [React Native, Expo, TypeScript, React, MapLibre, Swift, Kotlin]
 code: https://github.com/JMBugarin/ucsc-campus-router-v2
 live:
   label: Open the map
   url: https://jmbugarin.github.io/ucsc-campus-router-v2/
 problem: A schedule says "Baskin Engr 152" and nothing about where that is. UCSC's campus is steep and wooded, buildings go by abbreviations and nicknames, and the big map apps usually stop at the building name, if they find it at all. For a new student, finding the right room, and the right bus, is a small cost that repeats every day.
-solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The Flutter app keeps the campus data on the phone, so search and schedules work offline with no account. It hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't. A React Native port in TypeScript lives in the same repo."
+solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The React Native app keeps the campus data on the phone, so search and schedules work offline with no account. It hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't."
 results:
   - "87 of 87 official classrooms resolve to a building, a room and a position."
   - "Routes end at the door nearest the room, a median 11 m away. The main entrance the app used before was a median 20 m away, and 22 of the 87 rooms were 15 m or more off."
   - "Routes follow the real path shapes: 2,592 of 2,594 walking edges matched. The old straight lines strayed up to 162 m from the path."
   - "42 classroom floors are confirmed from published UCSC floor plans and maps. The other 45 rooms show no floor instead of a guess."
-  - "CI runs 434 Flutter tests, 684 for the React Native port, 165 unit and 58 browser tests for the web map, and 60 for the data pipeline."
-  - "The Dart search, schedule reader and calendar reader are pinned to recorded outputs from the original Python version, and the web map's TypeScript port is checked against the app's fixtures."
+  - "CI tests the mobile app in two time zones and runs unit and browser tests for the web map."
+  - "I checked the TypeScript port against recorded outputs from the original Flutter app."
 struggles:
   - issue: "Students told me class locations weren't accurate. The web map opened the building for a room search and routed to whichever door was quickest, and the app always walked you to the main entrance."
     fix: "I measured it against the official room points, made all 87 classrooms searchable places on the web map, and ended every route at the one or two doors nearest the room, with the indoor stretch dotted. Room pages ask whether the route worked and take anonymous tips."
@@ -29,7 +29,7 @@ struggles:
   - issue: "The app depended on a server I hosted. A free host that sleeps made a first request fail or crawl, and with no connection there was no next class, no walk time and no route."
     fix: "I ported the schedule and search logic to Dart and pinned it to recorded outputs from the Python original. Today now works offline from the saved schedule and the clock, the phone's own maps app gives the directions, and that server is gone."
   - issue: "Photo import started as a cloud call. It needed an API key I couldn't test against, and it sent schedule images off the phone."
-    fix: "I removed the route and the key and read the text on the device with Apple's Vision framework. A parser turns it into classes, and a review step lets you fix headings and letters it read wrongly."
+    fix: "I removed the route and the key and read the text on the device with Apple Vision on iOS and ML Kit on Android. A parser turns it into classes, and a review step lets you fix headings and letters it read wrongly."
   - issue: "The campus is steep, so a flat walking speed gave bad times. Stairs and slopes made some routes unreasonable."
     fix: "I added USGS elevation to the routing graph, a grade-aware walking effort and an avoid-stairs option, and the web map now routes with those."
   - issue: "Time kept breaking things. A clock change shifted class minutes, and a new term or holiday broke the day picker."
@@ -38,15 +38,15 @@ next:
   - "Walk the audit lists. No room has been checked on foot yet, and a student's tip only shows after someone has checked it there."
   - "Try live directions and the Bus hand-off on real walks. Both are tested in browsers and simulators, not on a phone in motion."
   - "Get the app onto other people's phones. So far it has run on mine and in simulators, and the hosted web map is the public version."
-  - "Fix photo import on real photos, bring it to the Android app, and test the web reader on real MyUCSC screenshots."
-  - "Add web push reminders, which need a push server, and update term dates and bus schedules each term automatically."
+  - "Test photo import on physical iPhones and Android phones and the web reader on real MyUCSC screenshots."
+  - "Add web push reminders, which need a push server, and automate term date updates. The web bus schedule already rebuilds twice daily."
 media:
   - kind: video
     group: demo
     src: media/classmap/classmap-ios.mp4
     poster: media/classmap/ios-03-room-900.webp
     alt: Recording of the Classmap app in the iOS Simulator finding room BE 152, importing a schedule and opening one of its classes on the map
-    caption: The app in the iOS Simulator with an invented schedule. Real time, 36 seconds.
+    caption: The original Flutter app in the iOS Simulator with an invented schedule. Real time, 36 seconds.
     width: 900
     height: 1956
   - kind: video
@@ -136,7 +136,7 @@ media:
 
 ### Limits
 
-- I ran the November 17 build on my iPhone Air. Everything on my checklist worked except photo import, which read 4 of 6 classes from a photographed schedule. I haven't fixed that yet.
-- Builds since then have only run in the iOS Simulator, and the app isn't on an app store.
-- Photo import in the app is iOS only. The web map reads photos in the browser.
+- I ran the November 17 Flutter build on my iPhone Air. Everything on my checklist worked except photo import, which read 4 of 6 classes from a photographed schedule. I haven’t repeated that test on a physical phone with the Expo app.
+- I tested the Expo app in the iOS Simulator and Android Emulator. It isn’t on an app store.
+- The web map reads photos in the browser.
 - Not affiliated with UC Santa Cruz.

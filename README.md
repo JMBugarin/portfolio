@@ -86,7 +86,7 @@ npm run preview        # leave this running
 node art/poster.mjs    # in a second terminal
 ```
 
-Projects are listed newest first by the `started` date in their front matter, which is the date of the first commit. The cards show it as a month.
+The homepage features Pacer first. Latest Work and the remaining cards use newest-first order by the `started` date in their front matter, which is the date of the first commit. The cards show it as a month.
 
 `node art/cards.mjs` makes the pictures on the project cards. Four are crops of the screenshots in `public/media`. The Pacer chart and the Parity terminal are drawn from real output.
 

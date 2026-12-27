@@ -2,7 +2,7 @@
 title: TileLens
 started: 2026-10-21
 tint: ['#f7e8c8', '#534e47']
-summary: Reads a word-game board off the screen and draws the best plays on top of it.
+summary: Reads a word game from the screen. Finding the best plays took a median 1.9 ms on a midgame board.
 description: Reads a word-game board off the screen and draws the best plays on top of it. Everything runs on the laptop, with no network requests.
 result:
   value: 1.9 ms

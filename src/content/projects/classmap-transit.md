@@ -2,7 +2,7 @@
 title: Classmap Transit
 started: 2026-11-15
 tint: ['#cde4e2', '#32505a']
-summary: "The Go service behind Classmap's live buses. It also says how fresh its data is."
+summary: Serves live bus departures in Go. At 100 requests per second in one AWS zone, p95 latency was 1.65 ms.
 description: The Go service behind Classmap's live buses. It takes in Santa Cruz METRO's realtime feed, keeps it in PostgreSQL and says how fresh its bus data is.
 result:
   value: 1.65 ms

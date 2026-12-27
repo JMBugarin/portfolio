@@ -26,8 +26,8 @@ const test = base.extend<object, { browser: Browser }>({
   ],
 })
 
-/** Newest first, by the day of each repository's first commit. */
-const projects = ['internship-radar', 'parity', 'classmap-transit', 'pacer', 'tilelens', 'classmap']
+/** Pacer leads the homepage. The remaining cards follow first commit dates, newest first. */
+const projects = ['pacer', 'internship-radar', 'parity', 'classmap-transit', 'tilelens', 'classmap']
 const pages = ['/', '/bay/', ...projects.map((id) => `/projects/${id}/`)]
 const phone = { width: 390, height: 844 }
 const picture = /^My name in marquee letters/
@@ -35,7 +35,7 @@ const picture = /^My name in marquee letters/
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const theme = (page: Page) => page.getByRole('banner').getByRole('button')
 
-test('lists the public projects newest first, on matching cards', async ({ page }) => {
+test('features Pacer, then lists the remaining projects newest first with a metric on every card', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Joshua Bugarin')
   const cards = page.locator('.cards li')
@@ -45,8 +45,9 @@ test('lists the public projects newest first, on matching cards', async ({ page 
   const sizes = await cards.evaluateAll((all) => all.map((card) => `${card.clientWidth}x${card.clientHeight}`))
   expect(new Set(sizes).size).toBe(1)
   const months = await cards.locator('.stack').evaluateAll((all) => all.map((el) => new Date(`1 ${el.textContent!.split(' · ')[0]} UTC`).getTime()))
-  expect(months.every((time, i) => i === 0 || time <= months[i - 1]!)).toBe(true)
-  await cards.nth(2).click({ position: { x: 40, y: 40 } })
+  for (const card of await cards.all()) await expect(card.locator('p').first()).toContainText(/\d/)
+  expect(months.slice(1).every((time, i) => i === 0 || time <= months[i]!)).toBe(true)
+  await cards.nth(3).click({ position: { x: 40, y: 40 } })
   await expect(page).toHaveURL(/\/projects\/classmap-transit\/$/)
 })
 
@@ -74,7 +75,7 @@ test('the projects show on the first screen, sharp', async ({ page }) => {
 test('Latest work opens the newest project from the hero and navigation', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('main').getByRole('link', { name: 'See my projects' })).toHaveCount(0)
-  const latest = page.locator('.cards a').first()
+  const latest = page.getByRole('link', { name: 'Internship Radar', exact: true })
   const url = await latest.evaluate((link: HTMLAnchorElement) => link.href)
   const title = await latest.innerText()
   await page.getByRole('main').getByRole('link', { name: 'Latest work' }).click()
