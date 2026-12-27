@@ -71,16 +71,21 @@ test('the projects show on the first screen, sharp', async ({ page }) => {
   expect(filters).toEqual(['none'])
 })
 
-test('one click leads from the name to the latest work, and from any page back to it', async ({ page }) => {
+test('Latest work opens the newest project from the hero and navigation', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('main').getByRole('link', { name: 'See my projects' })).toHaveCount(0)
+  const latest = page.locator('.cards a').first()
+  const url = await latest.evaluate((link: HTMLAnchorElement) => link.href)
+  const title = await latest.innerText()
   await page.getByRole('main').getByRole('link', { name: 'Latest work' }).click()
-  await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
+  await expect(page).toHaveURL(url)
+  await expect(page.locator('h1')).toHaveText(title)
 
   await page.goto('/projects/parity/')
   await expect(page.locator('.onward .cards li')).toHaveCount(3)
   await page.getByRole('banner').getByRole('link', { name: 'Latest work' }).click()
-  await expect(page.locator('.cards li').first()).toBeInViewport({ ratio: 0.9 })
+  await expect(page).toHaveURL(url)
+  await expect(page.locator('h1')).toHaveText(title)
 })
 
 test('the scene arrives on a fresh visit and is simply there on the way back', async ({ page }) => {
