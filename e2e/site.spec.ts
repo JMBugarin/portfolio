@@ -265,12 +265,13 @@ async function find(page: Page, cursor: string, y: number) {
   return (found[0]! + found.at(-1)!) / 2
 }
 
-/** Notes on the page when the horn sounds. */
+/** Notes on the page when the horn sounds, and keeps it off the speakers. */
 const hear = (page: Page) =>
   page.addInitScript(() => {
     const start = OscillatorNode.prototype.start
     OscillatorNode.prototype.start = function (when) {
       document.documentElement.dataset.horn = 'sounded'
+      this.disconnect()
       start.call(this, when)
     }
   })
