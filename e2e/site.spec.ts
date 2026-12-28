@@ -1,4 +1,5 @@
 import { test as base, expect, type Browser, type Page, type Route } from '@playwright/test'
+import { inflateSync } from 'node:zlib'
 import sharp from 'sharp'
 
 const HOUR = 3_600_000
@@ -704,4 +705,15 @@ test('the résumé is a PDF', async ({ page, request }) => {
   await expect(link).toBeInViewport()
   const file = await request.get((await link.getAttribute('href'))!)
   expect(file.headers()['content-type']).toContain('pdf')
+
+  // Job sites read the characters. Without real spaces they join the links, and joined letters hide `offline`.
+  const parts = [...(await file.body()).toString('latin1').matchAll(/stream\r?\n([^]*?)endstream/g)].flatMap(([, data]) => {
+    try {
+      return inflateSync(Buffer.from(data!, 'latin1')).toString('latin1')
+    } catch {
+      return []
+    }
+  })
+  expect(parts.join('').split('( )').length).toBeGreaterThan(400)
+  expect(parts.filter((part) => /beginbf(char|range)[^]*<FB0[0-6]>/i.test(part))).toEqual([])
 })
