@@ -19,7 +19,7 @@ results:
   - "Routes end at the door nearest the room, or at one up to 15 m farther when it is quicker to reach. That is a median 13 m from the room, against 20 m for the main entrance the app used before. For 21 of the 87 rooms, the nearest door is at least 15 m closer than the main one."
   - "Routes follow the real path shapes: 2,592 of 2,594 walking edges matched. The old straight lines strayed up to 162 m from the path."
   - "42 classroom floors are confirmed from published UCSC floor plans and maps. The other 45 rooms show no floor instead of a guess."
-  - "CI runs more than 1,000 mobile tests in each of two time zones, plus unit and browser tests for the web map and tests for the data pipeline."
+  - "CI runs more than 1,400 mobile tests in each of two time zones, plus unit and browser tests for the web map and tests for the data pipeline."
   - "I checked the TypeScript port against recorded outputs from the original Flutter app."
 struggles:
   - issue: "Students told me class locations weren't accurate. The web map opened the building for a room search and routed to whichever door was quickest, and the app always walked you to the main entrance."
@@ -29,7 +29,7 @@ struggles:
   - issue: "The app depended on a server I hosted. A free host that sleeps made a first request fail or crawl, and with no connection there was no next class, no walk time and no route."
     fix: "I ported the schedule and search logic to Dart and pinned it to recorded outputs from the Python original. Today now works offline from the saved schedule and the clock, the phone's own maps app gives the directions, and that server is gone."
   - issue: "Photo import started as a cloud call. It needed an API key I couldn't test against, and it sent schedule images off the phone."
-    fix: "I removed the route and the key and read the text on the device with Apple Vision on iOS and ML Kit on Android. A parser turns it into classes, and a review step lets you fix headings and letters it read wrongly."
+    fix: "I removed the route and the key and read the text on the device with Apple Vision on iOS and ML Kit on Android. A parser turns it into classes and marks the ones it isn't sure of. You can correct every class before anything is saved."
   - issue: "The campus is steep, so a flat walking speed gave bad times. Stairs and slopes made some routes unreasonable."
     fix: "I added USGS elevation to the routing graph, a grade-aware walking effort and an avoid-stairs option, and the web map now routes with those."
   - issue: "Time kept breaking things. A clock change shifted class minutes, and a new term or holiday broke the day picker."
@@ -130,6 +130,6 @@ media:
 ### Limits
 
 - I ran the November 17 Flutter build on my iPhone Air. Everything on my checklist worked except photo import, which read 4 of 6 classes from a photographed schedule. I haven’t repeated that test on a physical phone with the Expo app.
-- I tested the Expo app in the iOS Simulator and Android Emulator. It hasn’t been through the checklist on a phone yet, and it isn’t on an app store.
+- I tested the Expo app in the iOS Simulator and Android Emulator. A signed build starts on my iPhone Air, but it hasn’t been through the checklist there yet, and it isn’t on an app store.
 - The web map reads photos in the browser.
 - Not affiliated with UC Santa Cruz.
