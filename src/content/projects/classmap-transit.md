@@ -28,7 +28,7 @@ results:
   - "Without the stop index, 70% of requests hit the 5 s statement timeout on 1M rows. From my home connection the indexed p95 was 36 ms, almost all of it network."
   - "First 30 days live, from November 17 to December 17: its predictions were fresh 66.8% of the time. For the first 20 days that was 99.6%, and then the disk filled up. The 30 days cost about $17 at list prices."
   - "Recovery drill on the cloud host: after destroying the database volume, the service was ready again in 18.0 s and published fresh data in 19.6 s. 305 s of history was lost, which is the time since the last off-host backup."
-  - "48 Go tests run with the race detector against a real PostgreSQL in CI, including two fuzz targets and a check that the served routes match the OpenAPI spec. The operator page has 4 Vitest and 6 Playwright tests."
+  - "51 Go tests and two fuzz targets run with the race detector against a real PostgreSQL in CI, including a check that the served routes match the OpenAPI spec. The operator page has 4 Vitest and 6 Playwright tests."
 struggles:
   - issue: "On December 7 the disk filled up and PostgreSQL went down for 17 days. The daily cleanup had been failing since November 27, because its deletes ran past the 5 s statement timeout meant for API queries. It stopped at that error every day, so old backups were never deleted either, and nothing was set up to tell me."
     fix: "The cleanup now runs without that timeout. It deletes old backups before it makes a new one, and won't start a backup that doesn't fit. A check from outside is scheduled every 15 minutes and emails me when something is wrong. No stored data was lost, but nearly all of the feed from those 17 days is gone."
