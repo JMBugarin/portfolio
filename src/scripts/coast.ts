@@ -849,7 +849,6 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, wired
     gl.activeTexture(gl.TEXTURE0 + MIRROR)
     gl.bindTexture(gl.TEXTURE_2D, mirror)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-    gl.generateMipmap(gl.TEXTURE_2D)
     for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth)
