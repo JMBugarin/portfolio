@@ -12,7 +12,7 @@ It is a static Astro 7 site. The scene is plain WebGL2 with no 3D library, and P
 npm install
 npm run dev
 npm run build    # type check, then static build
-npm run e2e      # Playwright against the built site, needs Chrome and Playwright's Firefox
+npm run e2e      # Playwright against the built site in Chrome, Firefox and WebKit (npx playwright install firefox webkit)
 ```
 
 ## Where things are
