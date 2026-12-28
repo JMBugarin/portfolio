@@ -16,10 +16,10 @@ problem: A schedule says "Baskin Engr 152" and nothing about where that is. UCSC
 solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The React Native app keeps the campus data on the phone, so search and schedules work offline with no account. It hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't."
 results:
   - "87 of 87 official classrooms resolve to a building, a room and a position."
-  - "Routes end at the door nearest the room, a median 11 m away. The main entrance the app used before was a median 20 m away, and 22 of the 87 rooms were 15 m or more off."
+  - "Routes end at the door nearest the room, a median 11 m away. The main entrance the app used before was a median 20 m away, and 21 of the 87 rooms were 15 m or more off."
   - "Routes follow the real path shapes: 2,592 of 2,594 walking edges matched. The old straight lines strayed up to 162 m from the path."
   - "42 classroom floors are confirmed from published UCSC floor plans and maps. The other 45 rooms show no floor instead of a guess."
-  - "CI tests the mobile app in two time zones and runs unit and browser tests for the web map."
+  - "CI runs more than 1,000 mobile tests in each of two time zones, plus unit and browser tests for the web map and tests for the data pipeline."
   - "I checked the TypeScript port against recorded outputs from the original Flutter app."
 struggles:
   - issue: "Students told me class locations weren't accurate. The web map opened the building for a room search and routed to whichever door was quickest, and the app always walked you to the main entrance."
@@ -59,53 +59,46 @@ media:
     height: 900
   - kind: image
     group: interface
-    src: media/classmap/ios-01-map-900.webp
-    alt: Classmap iOS app, the Map tab showing the UCSC campus with a search box.
-    caption: Map. It needs no schedule to be useful.
-    width: 900
-    height: 1957
+    src: media/classmap/app-01-map-804.webp
+    alt: Classmap on an iPhone, the Map tab with three class pins, a search box and buttons for home and bus stops.
+    caption: The day's classes on the map. The app in the iOS Simulator, December 26, 2026, with invented classes.
+    width: 804
+    height: 1748
   - kind: image
     group: interface
-    src: media/classmap/ios-02-search-900.webp
-    alt: Classmap search for "BE 152" suggesting Jack Baskin Engineering 152.
-    caption: Search resolves "BE 152" to Jack Baskin Engineering 152.
-    width: 900
-    height: 1957
+    src: media/classmap/app-02-room-804.webp
+    alt: Classmap showing Kresge College Academic Building 3201 with Walk there and Bus buttons and a question asking whether the directions worked.
+    caption: A room on the map. Walk there and Bus open the system maps app, headed for the door nearest the room.
+    width: 804
+    height: 1748
   - kind: image
     group: interface
-    src: media/classmap/ios-03-room-900.webp
-    alt: Classmap showing Jack Baskin Engineering 152 on the map, a note about its nearest door, and Walk there and Bus buttons.
-    caption: A room on the map. Walk there and Bus open the system maps app, headed for the nearest door.
-    width: 900
-    height: 1957
+    src: media/classmap/app-03-photo-review-804.webp
+    alt: Classmap listing the classes it read from a picture, with one room marked as unknown and a suggested replacement.
+    caption: Photo import. The phone reads the picture itself, marks what it isn't sure of and saves nothing until you say so.
+    width: 804
+    height: 1748
   - kind: image
     group: interface
-    src: media/classmap/ios-04-schedule-900.webp
-    alt: Classmap Schedule tab with three classes, and buttons to paste from MyUCSC, import a calendar file, read a photo or add a class.
+    src: media/classmap/app-04-schedule-804.webp
+    alt: Classmap Schedule tab with four classes and buttons to paste from MyUCSC, open a calendar file, read a photo or add a class.
     caption: Schedule import by paste, calendar file, photo or by hand.
-    width: 900
-    height: 1957
+    width: 804
+    height: 1748
   - kind: image
     group: interface
-    src: media/classmap/ios-05-day-900.webp
-    alt: Classmap Today tab listing two classes on Thursday with the gap between them.
+    src: media/classmap/app-05-today-804.webp
+    alt: Classmap Today tab listing three classes on Monday with the time between them.
     caption: Today, with the gap between classes.
-    width: 900
-    height: 1957
+    width: 804
+    height: 1748
   - kind: image
     group: interface
-    src: media/classmap/ios-06-class-on-map-900.webp
-    alt: Classmap showing Engineering 2 192 on the map, marked Floor 1.
-    caption: A class opened from the Today list. This room's floor is confirmed, so it shows.
-    width: 900
-    height: 1957
-  - kind: image
-    group: interface
-    src: media/classmap/ios-07-week-900.webp
+    src: media/classmap/app-06-week-804.webp
     alt: Classmap Week view listing each day with its class count and hours.
     caption: Week view, with each day's hours.
-    width: 900
-    height: 1957
+    width: 804
+    height: 1748
   - kind: image
     group: interface
     src: media/classmap/web-10-walk-or-bus-1600.webp
@@ -137,6 +130,6 @@ media:
 ### Limits
 
 - I ran the November 17 Flutter build on my iPhone Air. Everything on my checklist worked except photo import, which read 4 of 6 classes from a photographed schedule. I haven’t repeated that test on a physical phone with the Expo app.
-- I tested the Expo app in the iOS Simulator and Android Emulator. It isn’t on an app store.
+- The Expo app starts on my iPhone Air. Everything else I tested in the iOS Simulator and Android Emulator. It isn’t on an app store.
 - The web map reads photos in the browser.
 - Not affiliated with UC Santa Cruz.
