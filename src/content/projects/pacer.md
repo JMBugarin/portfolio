@@ -37,8 +37,9 @@ struggles:
     fix: "I only credit decode-completed blocks when the follow-up is long enough to contain the answer verbatim, which changed 319 of 1,200 thinking follow-ups for every policy. ARC got lazy heaps and now runs in seconds with identical results."
   - issue: "A cached prefill didn't always match a full one. It picked the same next token only 97.5% of the time, and a later serving benchmark showed Pacer slower than LRU by 3.6 to 5.0 ms."
     fix: "Two causes. MLX picks its quantized matmul kernel by row count, so a short cached suffix rounded differently from a long prefill. An exact-output mode pads each matmul to its calibrated row-stable size, and cached logits now match bit for bit. The slowdown came from my harness, which ran an extra cached forward on every hit, so more hits cost more. On a new frozen run with both fixed, Pacer was ahead of LRU in every repeat."
+  - issue: "A model trained on one kind of traffic can fail on another. With the API model on the chat trace at 10% cache, Pacer fell 18.9 points below LRU."
+    fix: "I added an optional guard. It runs an LRU cache of the same size beside the model, and switches to LRU for good once LRU has led by half a point in two five-minute windows in a row. In 48 runs with the wrong model it switched 20 times. 17 of those runs got better and 2 got worse, and the 18.9-point gap shrank to 3.3. It has a price: the second cache doubles the records to keep until the switch. With the right model it also switched by mistake in 1 of 16 runs, which cost 0.7 points. It is off by default, and every other number on this page is without it."
 next:
-  - "Add a guard for distribution shift, such as a sampled shadow LRU to fall back to when the model starts losing, before one model is trusted across workloads."
   - "Score blocks by compute saved instead of reuse probability. The first experiment leads on chat at small caches but costs hit ratio, so the blend needs more work."
   - "Try traces that carry request content, like tool calls and system-prompt identity, which should make conversation continuation more predictable."
   - "Model CPU or SSD offload tiers, where a miss costs different amounts for different blocks."
@@ -85,6 +86,6 @@ media:
 ### Limits
 
 - Trace-driven simulation, not a production deployment.
-- Two hours per trace and one temporal split; models are per workload and don't transfer.
+- Two hours per trace and one temporal split; models are per workload and don't transfer. Even with the guard, 10 of the 48 runs with the wrong model ended more than half a point below LRU.
 - The held-out hour was looked at during development. The engineering log lists every look.
 - No gain on chat at 5 to 10% cache.
