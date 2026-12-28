@@ -37,7 +37,7 @@ struggles:
 next:
   - "Walk the audit lists. No room has been checked on foot yet, and a student's tip only shows after someone has checked it there."
   - "Try live directions and the Bus hand-off on real walks. Both are tested in browsers and simulators, not on a phone in motion."
-  - "Get the app onto other people's phones. So far it has run on mine and in simulators, and the hosted web map is the public version."
+  - "Take the Expo app through my phone checklist, then get it onto other people's phones. On my iPhone the Flutter version passed everything but photo import. The hosted web map is the public version."
   - "Test photo import on physical iPhones and Android phones and the web reader on real MyUCSC screenshots."
   - "Add web push reminders, which need a push server, and automate term date updates. The web bus schedule already rebuilds twice daily."
 media:
@@ -130,6 +130,6 @@ media:
 ### Limits
 
 - I ran the November 17 Flutter build on my iPhone Air. Everything on my checklist worked except photo import, which read 4 of 6 classes from a photographed schedule. I haven’t repeated that test on a physical phone with the Expo app.
-- The Expo app starts on my iPhone Air. Everything else I tested in the iOS Simulator and Android Emulator. It isn’t on an app store.
+- I tested the Expo app in the iOS Simulator and Android Emulator. It hasn’t been through the checklist on a phone yet, and it isn’t on an app store.
 - The web map reads photos in the browser.
 - Not affiliated with UC Santa Cruz.
