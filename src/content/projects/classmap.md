@@ -2,8 +2,8 @@
 title: Classmap
 started: 2026-10-07
 tint: ['#dfe8d3', '#3e5049']
-summary: Maps all 87 official UCSC classrooms and routes students to the nearest entrance.
-description: Puts a UC Santa Cruz class schedule on a campus map, with walking and bus directions that end at the door nearest each classroom.
+summary: Maps all 87 official UCSC classrooms and routes students to a door near the room.
+description: Puts a UC Santa Cruz class schedule on a campus map, with walking and bus directions that end at a door near each classroom.
 result:
   value: 87 of 87
   label: official classrooms resolve to a building, a room and a position.
@@ -13,17 +13,17 @@ live:
   label: Open the map
   url: https://jmbugarin.github.io/ucsc-campus-router-v2/
 problem: A schedule says "Baskin Engr 152" and nothing about where that is. UCSC's campus is steep and wooded, buildings go by abbreviations and nicknames, and the big map apps usually stop at the building name, if they find it at all. For a new student, finding the right room, and the right bus, is a small cost that repeats every day.
-solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The React Native app keeps the campus data on the phone, so search and schedules work offline with no account. It hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't."
+solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The React Native app keeps the campus data on the phone, so search and schedules work offline with no account. It hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room or one almost as close. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't."
 results:
   - "87 of 87 official classrooms resolve to a building, a room and a position."
-  - "Routes end at the door nearest the room, a median 11 m away. The main entrance the app used before was a median 20 m away, and 21 of the 87 rooms were 15 m or more off."
+  - "Routes end at the door nearest the room, or at one up to 15 m farther when it is quicker to reach. That is a median 13 m from the room, against 20 m for the main entrance the app used before. For 21 of the 87 rooms, the nearest door is at least 15 m closer than the main one."
   - "Routes follow the real path shapes: 2,592 of 2,594 walking edges matched. The old straight lines strayed up to 162 m from the path."
   - "42 classroom floors are confirmed from published UCSC floor plans and maps. The other 45 rooms show no floor instead of a guess."
   - "CI runs more than 1,000 mobile tests in each of two time zones, plus unit and browser tests for the web map and tests for the data pipeline."
   - "I checked the TypeScript port against recorded outputs from the original Flutter app."
 struggles:
   - issue: "Students told me class locations weren't accurate. The web map opened the building for a room search and routed to whichever door was quickest, and the app always walked you to the main entrance."
-    fix: "I measured it against the official room points, made all 87 classrooms searchable places on the web map, and ended every route at the one or two doors nearest the room, with the indoor stretch dotted. Room pages ask whether the route worked and take anonymous tips."
+    fix: "I measured it against the official room points, made all 87 classrooms searchable places on the web map, and ended every route at the nearest door or one almost as close, with the indoor stretch dotted. Room pages ask whether the route worked and take anonymous tips."
   - issue: "Floors were wrong. McHenry 1340 showed as floor 3 because the floor came from the campus map's level and a room-number rule. It is one floor below the main entrance."
     fix: "Floors now come only from a file of 42 rooms confirmed from published UCSC sources, each with its source. The room number and map level are no longer used."
   - issue: "The app depended on a server I hosted. A free host that sleeps made a first request fail or crawl, and with no connection there was no next class, no walk time and no route."
@@ -103,7 +103,7 @@ media:
     group: interface
     src: media/classmap/web-10-walk-or-bus-1600.webp
     alt: The Classmap web map with directions from Kresge College to Jack Baskin Engineering 152, comparing an 8-minute walk with a Route 19 bus that arrives 2 minutes sooner.
-    caption: Walk and bus side by side, with the route ending at the door nearest the room. The live site, November 20, 2026.
+    caption: Walk and bus side by side, with the route ending at a door near the room. The live site, November 20, 2026.
     width: 1600
     height: 900
   - kind: image
