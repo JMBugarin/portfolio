@@ -2,21 +2,21 @@
 title: TileLens
 started: 2026-10-21
 tint: ['#f7e8c8', '#534e47']
-summary: Reads a word-game board off the screen and draws the best plays on top of it.
-description: Reads a word-game board off the screen and draws the best plays on top of it. Everything runs on the laptop, with no network requests.
+summary: Reads a word game from the screen. Finding the best plays took a median 1.98 ms on a midgame board.
+description: Reads a word-game board off the screen and draws the best plays on top of it. Everything runs on the laptop, and it makes no network requests while you play.
 result:
-  value: 1.9 ms
+  value: 1.98 ms
   label: median search on a mid-game 13x13 board with a 204k-word list.
 stack: [Python, OpenCV, NumPy, PySide6, PyObjC, pytest]
 code: https://github.com/JMBugarin/tilelens
 problem: Finding the best play in a tile game means searching every legal placement of a rack against a 200,000-word list, which is easy for a computer and hopeless to do by eye before the turn runs out. The hard part is the input. Tools that need the board typed in by hand are too slow, and a tool that reads pixels will sometimes misread a tile and suggest a play that doesn't exist.
-solution: TileLens watches the screen, finds and reads the board, and waits until a position agrees across three frames before it trusts it. Tiles it can't read are flagged instead of guessed, and a directed word graph (DAWG) searches the rest in a separate process. The top plays show up as ghost tiles over the live game. Frames stay in memory unless you save a debug dump, and nothing goes over the network.
+solution: TileLens watches the screen, finds and reads the board, and waits until a position agrees across three frames before it trusts it. Tiles it can't read are flagged instead of guessed, and a directed word graph (DAWG) searches the rest in a separate process. A panel lists the three best plays, and the one you select shows up as ghost tiles over the live game. Frames stay in memory unless you save a debug dump, and nothing goes over the network while you play.
 results:
-  - "1.9 ms median and 5.7 ms p95 to search a mid-game 13x13 board with a 204k-word list. That measures search only, not the whole screen-to-overlay loop."
+  - "1.98 ms median and 5.61 ms p95 to search a mid-game 13x13 board with a 204k-word list. With screen capture, the panel updated a median 572 ms after the test board settled."
   - "99.9 to 100% of squares read correctly on synthetic boards across five themes, with zero silent errors."
-  - "14 of 14 letters and values read on real Discord rack captures, uncalibrated (two racks)."
+  - "On six uncalibrated rack captures at native size, four of them from one game, all 42 top letter guesses and point values were correct. One letter fell below the confidence threshold."
   - "On a real Discord board as read from the screen, with two blanks in the rack, branch-and-bound pruning cut a search from 642 ms to 187 ms with identical results."
-  - "541 tests pass in macOS CI and 504 on Ubuntu. The fast search is checked against a brute-force solver on 400 seeded positions per run, and 59 more tests compare it with a frozen copy of the old search."
+  - "541 tests pass in macOS CI and 504 on Ubuntu. The fast search is checked against a brute-force solver on 400 seeded positions per run, and 56 more tests compare it with brute force or a frozen copy of the old search."
 struggles:
   - issue: "It read things that weren't on the board. The chat sidebar, the letterbox bars and video tiles around Discord's activity share colors with the board, so stray squares were read as tiles and one bad read could ruin a search."
     fix: "I switched to color detection of the board itself. A square only counts if it matches an empty square's own color closely, since the background is almost the same. The board is the dense stretch of such squares, and a side only ends where the line beyond it is plain background. Anything outside that stretch, and outside the game's canvas, is never read."

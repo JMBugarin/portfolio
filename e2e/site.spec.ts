@@ -1,4 +1,5 @@
 import { test as base, expect, type Browser, type Page, type Route } from '@playwright/test'
+import { inflateSync } from 'node:zlib'
 import sharp from 'sharp'
 
 const HOUR = 3_600_000
@@ -26,16 +27,18 @@ const test = base.extend<object, { browser: Browser }>({
   ],
 })
 
-/** Newest first, by the day of each repository's first commit. */
-const projects = ['internship-radar', 'parity', 'classmap-transit', 'pacer', 'tilelens', 'classmap']
+/** Pacer leads the homepage. The remaining cards follow first commit dates, newest first. */
+const projects = ['pacer', 'internship-radar', 'parity', 'classmap-transit', 'tilelens', 'classmap']
 const pages = ['/', '/bay/', ...projects.map((id) => `/projects/${id}/`)]
 const phone = { width: 390, height: 844 }
 const picture = /^My name in marquee letters/
+/** What a browser logs when a test takes its graphics away, and Firefox's advice about drawing without a buffer and unpacking a stream. */
+const expected = /CONTEXT_LOST_WEBGL|WebGL context was lost|without vertex attrib 0 array|execution of microtasks/
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const theme = (page: Page) => page.getByRole('banner').getByRole('button')
 
-test('lists the public projects newest first, on matching cards', async ({ page }) => {
+test('features Pacer, then lists the remaining projects newest first with a metric on every card', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Joshua Bugarin')
   const cards = page.locator('.cards li')
@@ -45,8 +48,9 @@ test('lists the public projects newest first, on matching cards', async ({ page 
   const sizes = await cards.evaluateAll((all) => all.map((card) => `${card.clientWidth}x${card.clientHeight}`))
   expect(new Set(sizes).size).toBe(1)
   const months = await cards.locator('.stack').evaluateAll((all) => all.map((el) => new Date(`1 ${el.textContent!.split(' · ')[0]} UTC`).getTime()))
-  expect(months.every((time, i) => i === 0 || time <= months[i - 1]!)).toBe(true)
-  await cards.nth(2).click({ position: { x: 40, y: 40 } })
+  for (const card of await cards.all()) await expect(card.locator('p').first()).toContainText(/\d/)
+  expect(months.slice(1).every((time, i) => i === 0 || time <= months[i]!)).toBe(true)
+  await cards.nth(3).click({ position: { x: 40, y: 40 } })
   await expect(page).toHaveURL(/\/projects\/classmap-transit\/$/)
 })
 
@@ -63,7 +67,7 @@ test('the same drawing of me is the icon, the portrait and the favicon, and it b
   await expect(brand).toHaveAttribute('aria-hidden', 'true')
 })
 
-test('the projects show on the first screen, sharp', async ({ page }) => {
+test('the projects show on the first screen, sharp', { tag: '@desktop' }, async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(page.locator('.cards li').first()).toBeInViewport()
@@ -74,7 +78,7 @@ test('the projects show on the first screen, sharp', async ({ page }) => {
 test('Latest work opens the newest project from the hero and navigation', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('main').getByRole('link', { name: 'See my projects' })).toHaveCount(0)
-  const latest = page.locator('.cards a').first()
+  const latest = page.getByRole('link', { name: 'Internship Radar', exact: true })
   const url = await latest.evaluate((link: HTMLAnchorElement) => link.href)
   const title = await latest.innerText()
   await page.getByRole('main').getByRole('link', { name: 'Latest work' }).click()
@@ -98,7 +102,7 @@ test('the scene arrives on a fresh visit and is simply there on the way back', a
   await expect(page.locator('html')).not.toHaveClass(/fresh/)
 })
 
-test('one page fades into the next', async ({ page }) => {
+test('one page fades into the next', async ({ page, browserName }) => {
   const problems: string[] = []
   page.on('pageerror', (error) => problems.push(error.message))
   await page.addInitScript(() => addEventListener('pagereveal', ({ viewTransition }) => (document.documentElement.dataset.fades = String(!!viewTransition))))
@@ -108,7 +112,8 @@ test('one page fades into the next', async ({ page }) => {
     await expect(page.locator('.scene')).toHaveClass(/live/)
     await page.getByRole('link', { name: link, exact: true }).click()
     await expect(page).toHaveTitle(title)
-    await expect(page.locator('html')).toHaveAttribute('data-fades', 'true')
+    // Firefox can't fade between pages yet, so there the next one just appears.
+    if (browserName !== 'firefox') await expect(page.locator('html')).toHaveAttribute('data-fades', 'true')
   }
   expect(problems).toEqual([])
 })
@@ -144,6 +149,7 @@ test('the name moves, and the button stops it', async ({ page }) => {
   await page.goto('/')
   const frame = async () => (await page.screenshot({ clip: { x: 0, y: 260, width: 1100, height: 330 } })).toString('base64')
   await expect(page.locator('.scene')).toHaveClass(/live/)
+  await page.locator('.scene canvas').evaluate(async (el) => void (await Promise.all(el.getAnimations().map((fade) => fade.finished))))
   await expect(page.locator('.scene a')).toHaveCount(0)
   const first = await frame()
   await page.waitForTimeout(300)
@@ -157,7 +163,7 @@ test('the name moves, and the button stops it', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Play the motion' })).toBeVisible()
 })
 
-test('pausing during the arrival still leaves the whole name in view', async ({ page }) => {
+test('pausing during the arrival still leaves the whole name in view', { tag: '@desktop' }, async ({ page }) => {
   await page.addInitScript(() => {
     new MutationObserver((_, observer) => {
       const button = document.querySelector<HTMLButtonElement>('.motion:not([hidden])')
@@ -222,7 +228,7 @@ test('on a phone, the reading arrives without moving the page', async ({ browser
   await page.close()
 })
 
-test('low tide uncovers the jetty', { tag: '@firefox' }, async ({ browser }) => {
+test('low tide uncovers the jetty', { tag: '@desktop' }, async ({ browser }) => {
   // Weed grows on the stones that stand in the water most of the time. It is greener than any other stone.
   const weed = async (level: number) => {
     const page = await browser.newPage()
@@ -259,12 +265,13 @@ async function find(page: Page, cursor: string, y: number) {
   return (found[0]! + found.at(-1)!) / 2
 }
 
-/** Notes on the page when the horn sounds. */
+/** Notes on the page when the horn sounds, and keeps it off the speakers. */
 const hear = (page: Page) =>
   page.addInitScript(() => {
     const start = OscillatorNode.prototype.start
     OscillatorNode.prototype.start = function (when) {
       document.documentElement.dataset.horn = 'sounded'
+      this.disconnect()
       start.call(this, when)
     }
   })
@@ -285,7 +292,7 @@ test('on a phone, a tap finds the boat and the lighthouse where they are drawn',
   await page.close()
 })
 
-test('the boat can be pulled along and sounds its horn, and the lighthouse turns day into night', { tag: '@firefox' }, async ({ page }) => {
+test('the boat can be pulled along and sounds its horn, and the lighthouse turns day into night', async ({ page }) => {
   await hear(page)
   await page.goto('/')
   await expect(page.locator('.scene')).toHaveClass(/live/)
@@ -305,7 +312,9 @@ test('the boat can be pulled along and sounds its horn, and the lighthouse turns
   await expect(html).toHaveAttribute('data-theme', 'dark')
 })
 
-test('the keyboard can pull the boat and sound its horn', { tag: '@firefox' }, async ({ page }) => {
+test('the keyboard can pull the boat and sound its horn', { tag: '@desktop' }, async ({ page, browserName }) => {
+  // In Safari, Tab skips buttons unless Option is down.
+  const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
   await hear(page)
   await page.goto('/')
   await expect(page.locator('.scene')).toHaveClass(/live/)
@@ -315,7 +324,7 @@ test('the keyboard can pull the boat and sound its horn', { tag: '@firefox' }, a
   expect(await shown()).toBe(false)
   const boat = await find(page, 'grab', 360)
   await page.getByRole('button', { name: 'Pause the motion' }).focus()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(helm).toBeFocused()
   await expect(helm).toBeInViewport({ ratio: 1 })
   expect(await shown()).toBe(true)
@@ -329,7 +338,7 @@ test('the keyboard can pull the boat and sound its horn', { tag: '@firefox' }, a
   await page.keyboard.press('ArrowLeft')
   await page.waitForTimeout(900)
   expect((await find(page, 'grab', 360)) - boat).toBeLessThan(260)
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   expect(await shown()).toBe(false)
 })
 
@@ -401,7 +410,7 @@ test('after hours with the lid closed the scene is as sharp as before, and asks 
   await expect(page.locator('.caption')).toContainText('Live from Monterey Bay')
 })
 
-test('the page behind the scene wipes between the picture and its wireframe', { tag: '@firefox' }, async ({ page }) => {
+test('the page behind the scene wipes between the picture and its wireframe', { tag: '@desktop' }, async ({ page }) => {
   await say(page, { waves: swell, tide: low })
   await page.goto('/bay/')
   await expect(page.locator('.scene')).toHaveClass(/live/)
@@ -426,7 +435,7 @@ for (const paused of [false, true]) {
   test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
     const problems: string[] = []
     page.on('pageerror', (error) => problems.push(error.message))
-    page.on('console', (message) => /^(warning|error)$/.test(message.type()) && problems.push(message.text()))
+    page.on('console', (message) => /^(warning|error)$/.test(message.type()) && !expected.test(message.text()) && problems.push(message.text()))
     await page.goto('/')
     const scene = page.locator('.scene')
     const canvas = scene.locator('canvas')
@@ -442,7 +451,7 @@ for (const paused of [false, true]) {
     await expect(scene.locator('img')).toBeHidden()
     expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
     await expect(page.getByRole('button', { name: paused ? 'Play the motion' : 'Pause the motion' })).toBeVisible()
-    expect(problems.filter((text) => !text.includes('CONTEXT_LOST_WEBGL'))).toEqual([])
+    expect(problems).toEqual([])
   })
 }
 
@@ -463,7 +472,7 @@ test('a late mesh cannot replace the recovered scene', async ({ page }) => {
   const problems: string[] = []
   page.on('pageerror', (error) => problems.push(error.message))
   page.on('console', (message) => {
-    if (/webgl/i.test(message.text()) && !message.text().includes('CONTEXT_LOST_WEBGL')) problems.push(message.text())
+    if (/webgl/i.test(message.text()) && !expected.test(message.text())) problems.push(message.text())
   })
   const first = new Promise<Route>((resolve) => {
     void page.route('**/*.bin', (route) => resolve(route), { times: 1 })
@@ -481,7 +490,8 @@ test('a late mesh cannot replace the recovered scene', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
-test('shader polling stops when the context is lost during compilation', async ({ page }) => {
+test('shader polling stops when the context is lost during compilation', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'Firefox has no KHR_parallel_shader_compile, so the scene never polls')
   await page.addInitScript(() => {
     const prototype = WebGL2RenderingContext.prototype
     const get = prototype.getProgramParameter
@@ -574,7 +584,7 @@ test('a still downloads only when it is needed, and only the right one', async (
   }
 })
 
-test('one button changes the theme, and the choice beats the system setting', async ({ browser }) => {
+test('one button changes the theme, and the choice beats the system setting', { tag: '@desktop' }, async ({ browser }) => {
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const still = () => page.locator('.scene img').evaluate((img: HTMLImageElement) => img.currentSrc)
@@ -598,7 +608,7 @@ test('one button changes the theme, and the choice beats the system setting', as
   await page.close()
 })
 
-test('the sun goes down while the page changes theme', async ({ page }) => {
+test('the sun goes down while the page changes theme', { tag: '@desktop' }, async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.scene')).toHaveClass(/live/)
   await theme(page).click()
@@ -645,7 +655,7 @@ for (const width of [320, 360, 430, 768, 1024, 1920]) {
   })
 }
 
-test('the boat above the contact details rides on the wave, not under it', { tag: '@firefox' }, async ({ page }) => {
+test('the boat above the contact details rides on the wave, not under it', async ({ page }) => {
   await page.goto('/')
   await page.addStyleTag({
     content: `
@@ -703,4 +713,15 @@ test('the résumé is a PDF', async ({ page, request }) => {
   await expect(link).toBeInViewport()
   const file = await request.get((await link.getAttribute('href'))!)
   expect(file.headers()['content-type']).toContain('pdf')
+
+  // Job sites read the characters. Without real spaces they join the links, and joined letters hide `offline`.
+  const parts = [...(await file.body()).toString('latin1').matchAll(/stream\r?\n([^]*?)endstream/g)].flatMap(([, data]) => {
+    try {
+      return inflateSync(Buffer.from(data!, 'latin1')).toString('latin1')
+    } catch {
+      return []
+    }
+  })
+  expect(parts.join('').split('( )').length).toBeGreaterThan(400)
+  expect(parts.filter((part) => /beginbf(char|range)[^]*<FB0[0-6]>/i.test(part))).toEqual([])
 })

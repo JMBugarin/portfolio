@@ -10,7 +10,7 @@ const [width, height] = [960, 600]
 const crops = {
   tilelens: ['tilelens/discord-live-02-1600.webp', { left: 200, top: 248, width: 832, height: 520 }],
   classmap: ['classmap/web-10-walk-or-bus-1600.webp', { left: 0, top: 0, width: 1240, height: 775 }],
-  'classmap-transit': ['classmap-transit/live-departures-1600.webp', { left: 0, top: 326, width: 800, height: 500 }],
+  'classmap-transit': ['classmap-transit/live-departures-1600.webp', { left: 16, top: 396, width: 640, height: 400 }],
   'internship-radar': ['internship-radar/list-phone-780.webp', { left: 0, top: 784, width: 780, height: 488 }],
 }
 
@@ -26,18 +26,18 @@ const pages = {
   pacer: `
     <h1>Cache hits on a held-out hour of traffic</h1>
     <dl>${policies.map(([name, hits]) => `<dt>${name}</dt><dd class="${name}"><i style="width:${(hits / 55.16) * 78}%"></i>${hits.toFixed(1)}%</dd>`).join('')}</dl>`,
-  // What a real run printed. Six tokens arrive, then detsim resets the connection.
+  // What a real run printed for "Hi", greedy, 24 tokens. Engine A dies after six, and the gateway goes on with engine B.
   parity: `
-    <pre><b>$</b> curl -sSN $DETSIM/v1/chat/completions \\
-    -H 'X-Detsim-Fault: 1:die@6' -d @hello.json \\
-    | grep -o '"content":" \\w*"'
-"content":" differ"
-"content":" food"
-"content":" could"
-"content":" but"
-"content":" before"
-"content":" like"
-<em>curl: (56) Recv failure: Connection reset by peer</em>
+    <pre><b>$</b> curl -sSN $PARITY/v1/chat/completions \\
+    -H 'X-Detsim-Fault: 1:die@6' \\
+    -H 'X-Parity-Debug: 1' -d @hi.json \\
+    | grep -Eo '" \\w+"|resume.*|\\[DONE]' | xargs -n6
+ brown  draw  through  this  good  come
+<em>resume attempt=2 replica=B from=A reason=reset at=6</em>
+ be  give  42  us  then  life
+ thing  sea  be  before  jumps  where
+ earth  write  why  page  a  little
+[DONE]
 <b>$</b> <u> </u></pre>`,
 }
 

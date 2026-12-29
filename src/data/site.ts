@@ -13,6 +13,6 @@ export const site = {
   toolbox: [
     { label: 'Languages', items: ['Python', 'Rust', 'Go', 'C', 'TypeScript', 'Dart', 'Swift', 'SQL'] },
     { label: 'Services', items: ['PostgreSQL', 'Docker', 'AWS EC2', 'Linux', 'GitHub Actions', 'k6'] },
-    { label: 'Libraries', items: ['LightGBM', 'OpenCV', 'NumPy', 'Flutter', 'React', 'MapLibre', 'PySide6'] },
+    { label: 'Libraries', items: ['LightGBM', 'OpenCV', 'NumPy', 'React Native', 'Expo', 'React', 'MapLibre', 'PySide6'] },
   ],
 }
