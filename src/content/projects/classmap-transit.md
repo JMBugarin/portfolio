@@ -48,8 +48,8 @@ media:
   - kind: image
     group: interface
     src: media/classmap-transit/live-departures-1600.webp
-    alt: The Classmap web map showing the Science Hill bus stop with six upcoming METRO buses, each labeled on time or scheduled.
-    caption: The Classmap web map at a campus stop, fed by this service. Fresh predictions say on time, and buses without one fall back to the schedule. Captured November 20, 2026.
+    alt: The Classmap web map showing the Science Hill bus stop with two METRO service alerts and eight upcoming buses to downtown, each labeled on time, early or scheduled.
+    caption: The Classmap web map at a campus stop, fed by this service. Fresh predictions say on time, early or late, and buses without one fall back to the schedule. METRO's alerts come from the service too. Captured December 28, 2026.
     width: 1600
     height: 900
 ---

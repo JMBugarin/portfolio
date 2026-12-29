@@ -10,7 +10,7 @@ const [width, height] = [960, 600]
 const crops = {
   tilelens: ['tilelens/discord-live-02-1600.webp', { left: 200, top: 248, width: 832, height: 520 }],
   classmap: ['classmap/web-10-walk-or-bus-1600.webp', { left: 0, top: 0, width: 1240, height: 775 }],
-  'classmap-transit': ['classmap-transit/live-departures-1600.webp', { left: 0, top: 326, width: 800, height: 500 }],
+  'classmap-transit': ['classmap-transit/live-departures-1600.webp', { left: 16, top: 396, width: 640, height: 400 }],
   'internship-radar': ['internship-radar/list-phone-780.webp', { left: 0, top: 784, width: 780, height: 488 }],
 }
 
