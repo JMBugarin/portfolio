@@ -45,10 +45,10 @@ next:
 media:
   - kind: video
     group: demo
-    src: media/classmap/classmap-ios.mp4
-    poster: media/classmap/ios-03-room-900.webp
-    alt: Recording of the Classmap app in the iOS Simulator finding room BE 152, importing a schedule and opening one of its classes on the map
-    caption: The original Flutter app in the iOS Simulator with an invented schedule. Real time, 36 seconds.
+    src: media/classmap/classmap-app.mp4
+    poster: media/classmap/app-07-demo-900.webp
+    alt: Recording of the Classmap app in the iOS Simulator. Today slides up over the map, a class opens on it, searches find room BE 152 and the buses at a stop, and the app turns dark
+    caption: The app in the iOS Simulator with invented classes and bus times. One take, 30 seconds.
     width: 900
     height: 1956
   - kind: video
