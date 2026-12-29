@@ -76,7 +76,7 @@ media:
 - **Correctness before coverage.** Unclear tiles are flagged and search works around them. A valid play can be missed until the doubt is resolved.
 - **Never show stale results.** When the board moves the preview clears at once, so a suggestion can't drift off it.
 - **One turn, done well.** Interrupted searches are labeled "best found so far".
-- **The player takes the turn.** A click lays the tiles and stops there. A setting turns that off.
+- **The player takes the turn.** A click lays the tiles and stops there. Discord forbids automating a normal account and can ban it for this. The app says so, and a setting turns it off.
 - **Local only.** The overlay is excluded from its own captures.
 
 ### Limits
