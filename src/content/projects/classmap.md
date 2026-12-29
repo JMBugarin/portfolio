@@ -63,7 +63,7 @@ media:
     group: interface
     src: media/classmap/app-01-map-804.webp
     alt: Classmap on an iPhone, a green campus map with the day's three classes as blue pins and a glass panel for Today pulled down at the bottom.
-    caption: The day's classes on the map. The app in the iOS Simulator, December 28, 2026, with invented classes.
+    caption: The day's classes on the map. The app in the iOS Simulator, December 29, 2026, with invented classes.
     width: 804
     height: 1748
   - kind: image
