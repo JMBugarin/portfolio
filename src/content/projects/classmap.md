@@ -13,7 +13,7 @@ live:
   label: Open the map
   url: https://jmbugarin.github.io/ucsc-campus-router-v2/
 problem: A schedule says "Baskin Engr 152" and nothing about where that is. UCSC's campus is steep and wooded, buildings go by abbreviations and nicknames, and the big map apps usually stop at the building name, if they find it at all. For a new student, finding the right room, and the right bus, is a small cost that repeats every day.
-solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The React Native app keeps the campus data on the phone, so search and schedules work offline with no account. It hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room or one almost as close. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't."
+solution: "Classmap imports a schedule by paste, photo, calendar file or hand, then shows each day's classes with the building, the room and, where a published UCSC source confirms it, the floor. Search forgives abbreviations and typos. The React Native app keeps the campus data on the phone, so search and schedules work offline with no account. It has the look of the web map and hands the walk or the bus ride to the system maps app. The web map is live and plans its own routes. They follow the real paths, account for slope and stairs, and end at the door nearest the room or one almost as close. It compares walking with the bus, using live METRO predictions from Classmap Transit when they are fresh and the published schedule when they aren't."
 results:
   - "87 of 87 official classrooms resolve to a building, a room and a position."
   - "Routes end at the door nearest the room, or at one up to 15 m farther when it is quicker to reach. That is a median 13 m from the room, against 20 m for the main entrance the app used before. For 21 of the 87 rooms, the nearest door is at least 15 m closer than the main one."
@@ -34,6 +34,8 @@ struggles:
     fix: "I added USGS elevation to the routing graph, a grade-aware walking effort and an avoid-stairs option, and the web map now routes with those."
   - issue: "Time kept breaking things. A clock change shifted class minutes, and a new term or holiday broke the day picker."
     fix: "I count real minutes across a clock change, added regression tests around the November and March changes, moved term dates into a list of terms (with Winter and Spring 2027), and made the day-picker test time-zone proof."
+  - issue: "The app and the web map looked like two different products. The app still had the navy and gold of its Flutter version, and a plainer map."
+    fix: "I rebuilt every page of the app on the web map's design: one campus map behind everything, a glass panel you can pull up over it, and the same colors and category chips, in light and dark. The app builds its map from the web's own style code, and a test fails if the colors drift apart."
 next:
   - "Walk the audit lists. No room has been checked on foot yet, and a student's tip only shows after someone has checked it there."
   - "Try live directions and the Bus hand-off on real walks. Both are tested in browsers and simulators, not on a phone in motion."
@@ -60,14 +62,14 @@ media:
   - kind: image
     group: interface
     src: media/classmap/app-01-map-804.webp
-    alt: Classmap on an iPhone, the Map tab with three class pins, a search box and buttons for home and bus stops.
-    caption: The day's classes on the map. The app in the iOS Simulator, December 26, 2026, with invented classes.
+    alt: Classmap on an iPhone, a green campus map with the day's three classes as blue pins and a glass panel for Today pulled down at the bottom.
+    caption: The day's classes on the map. The app in the iOS Simulator, December 28, 2026, with invented classes.
     width: 804
     height: 1748
   - kind: image
     group: interface
     src: media/classmap/app-02-room-804.webp
-    alt: Classmap showing Kresge College Academic Building 3201 with Walk there and Bus buttons and a question asking whether the directions worked.
+    alt: Classmap showing Kresge College Academic Building 3201 on the map, with Walk there and Bus buttons in the glass panel below it.
     caption: A room on the map. Walk there and Bus open the system maps app, headed for the door nearest the room.
     width: 804
     height: 1748
@@ -81,22 +83,22 @@ media:
   - kind: image
     group: interface
     src: media/classmap/app-04-schedule-804.webp
-    alt: Classmap Schedule tab with four classes and buttons to paste from MyUCSC, open a calendar file, read a photo or add a class.
+    alt: Classmap Schedule page with buttons to read a picture, paste from MyUCSC, open a calendar file or add a class, above the classes of each weekday.
     caption: Schedule import by paste, calendar file, photo or by hand.
     width: 804
     height: 1748
   - kind: image
     group: interface
     src: media/classmap/app-05-today-804.webp
-    alt: Classmap Today tab listing three classes on Monday with the time between them.
-    caption: Today, with the gap between classes.
+    alt: Classmap Today page with three classes on a Monday. One is over, one is on now, and the next has buttons to walk there or take the bus.
+    caption: Today, with the time between classes and the way home after the last one.
     width: 804
     height: 1748
   - kind: image
     group: interface
     src: media/classmap/app-06-week-804.webp
-    alt: Classmap Week view listing each day with its class count and hours.
-    caption: Week view, with each day's hours.
+    alt: Classmap Week page listing the classes of each day with their times and rooms.
+    caption: The week, day by day.
     width: 804
     height: 1748
   - kind: image
