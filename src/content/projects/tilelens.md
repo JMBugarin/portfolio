@@ -15,7 +15,7 @@ results:
   - "1.98 ms median and 5.61 ms p95 to search a mid-game 13x13 board with a 204k-word list. With screen capture, the panel updated a median 572 ms after the test board settled."
   - "99.9 to 100% of squares read correctly on synthetic boards across five themes, with zero silent errors."
   - "On six uncalibrated rack captures at native size, four of them from one game, all 42 top letter guesses and point values were correct. One letter fell below the confidence threshold."
-  - "When it has to ask about a tile, the right letter is its first suggestion 92.0% of the time and one of the letters it offers 99.7% of the time, up from 32.5% and 84.9%. That's from 1,072 questions, most of them on drawn boards I hadn't tuned it on."
+  - "When it has to ask about a tile, the right letter is its first suggestion 92.0% of the time and one of the letters it offers 99.7% of the time, up from 32.5% and 84.9%. That's from 1,175 questions, most of them on drawn boards I hadn't tuned it on."
   - "On a real Discord board as read from the screen, with two blanks in the rack, branch-and-bound pruning cut a search from 642 ms to 187 ms with identical results."
   - "541 tests pass in macOS CI and 504 on Ubuntu. The fast search is checked against a brute-force solver on 400 seeded positions per run, and 56 more tests compare it with brute force or a frozen copy of the old search."
 struggles:
