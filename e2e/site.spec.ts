@@ -435,7 +435,7 @@ for (const paused of [false, true]) {
   test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
     const problems: string[] = []
     page.on('pageerror', (error) => problems.push(error.message))
-    page.on('console', (message) => /^(warning|error)$/.test(message.type()) && problems.push(message.text()))
+    page.on('console', (message) => /^(warning|error)$/.test(message.type()) && !expected.test(message.text()) && problems.push(message.text()))
     await page.goto('/')
     const scene = page.locator('.scene')
     const canvas = scene.locator('canvas')
@@ -451,7 +451,7 @@ for (const paused of [false, true]) {
     await expect(scene.locator('img')).toBeHidden()
     expect((await canvas.screenshot()).length).toBeGreaterThan(100_000)
     await expect(page.getByRole('button', { name: paused ? 'Play the motion' : 'Pause the motion' })).toBeVisible()
-    expect(problems.filter((text) => !expected.test(text))).toEqual([])
+    expect(problems).toEqual([])
   })
 }
 
