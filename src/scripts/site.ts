@@ -1,7 +1,7 @@
 type Theme = 'light' | 'dark'
 declare global {
   function applyTheme(theme?: Theme): void
-  function themeByClock(): Theme
+  function themeBySun(): Theme
 }
 
 let switching: ViewTransition | undefined
@@ -29,8 +29,8 @@ function turn(theme: Theme) {
 
 button.addEventListener('click', () => {
   const choice = isDark() ? 'light' : 'dark'
-  // Back to what the clock says is back to following it.
-  unsaved = choice === themeByClock() ? undefined : choice
+  // Back to what the sun says is back to following it.
+  unsaved = choice === themeBySun() ? undefined : choice
   try {
     if (unsaved) localStorage.theme = unsaved
     else localStorage.removeItem('theme')
@@ -45,7 +45,7 @@ function follow() {
   try {
     choice ??= localStorage.theme
   } catch {}
-  const theme = choice || themeByClock()
+  const theme = choice || themeBySun()
   if (theme !== root.dataset.theme) turn(theme)
 }
 setInterval(follow, 60_000)

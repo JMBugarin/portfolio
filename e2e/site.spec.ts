@@ -19,9 +19,9 @@ const test = base.extend<object, { browser: Browser }>({
       browser.newContext = async (options) => {
         const context = await open(options)
         await context.route('**/v1/sea', (route) => route.fulfill({ json: silent, headers: { 'access-control-allow-origin': '*' } }))
-        // The theme follows the clock. Here it is noon, or ten at night for a dark page, unless a test brings its own time zone.
+        // The theme follows the real sun. Here it is day, or night for a dark page, unless a test brings its own time zone.
         if (!options?.timezoneId)
-          await context.addInitScript((hour) => (Date.prototype.getHours = () => hour), options?.colorScheme === 'dark' ? 22 : 12)
+          await context.addInitScript((now) => Object.defineProperty(window, 'themeBySun', { get: () => () => now, set() {} }), options?.colorScheme === 'dark' ? 'dark' : 'light')
         return context
       }
       await use(browser)
@@ -627,44 +627,66 @@ test('the sun goes down while the page changes theme', { tag: '@desktop' }, asyn
   await expect.poll(sky).toBeLessThan(90)
 })
 
-for (const [time, wanted] of [
-  ['06:59', 'dark'],
-  ['07:00', 'light'],
-  ['18:59', 'light'],
-  ['19:00', 'dark'],
+// Sunrise and sunset at 36.96 N, 122 W from the US Naval Observatory, in UTC
+for (const [rise, set] of [
+  ['2026-12-31T15:21Z', '2026-12-31T01:01Z'],
+  ['2027-03-20T14:12Z', '2027-03-20T02:19Z'],
+  ['2027-06-21T12:49Z', '2027-06-21T03:31Z'],
+  ['2027-09-22T13:56Z', '2027-09-22T02:06Z'],
+  ['2028-02-29T14:39Z', '2028-02-29T02:01Z'],
 ] as const) {
-  test(`at ${time} the page is ${wanted}, whatever the system says`, async ({ browser }) => {
-    const page = await browser.newPage({ timezoneId: 'America/Los_Angeles', colorScheme: wanted === 'dark' ? 'light' : 'dark', reducedMotion: 'reduce' })
-    await page.clock.install({ time: new Date(`2026-12-31T${time}:00-08:00`) })
+  test(`turns light at sunrise and dark at sunset over the bay on ${rise.slice(0, 10)}`, async ({ browser }) => {
+    const page = await browser.newPage({ timezoneId: 'Asia/Tokyo', reducedMotion: 'reduce' })
+    await page.goto('/')
+    const at = (time: string, minutes: number) =>
+      page.evaluate((now) => {
+        const real = Date.now
+        Date.now = () => now
+        const theme = themeBySun()
+        Date.now = real
+        return theme
+      }, Date.parse(time) + minutes * 60_000)
+    expect([await at(rise, -2), await at(rise, 2), await at(set, -2), await at(set, 2)]).toEqual(['dark', 'light', 'light', 'dark'])
+    await page.close()
+  })
+}
+
+for (const [time, wanted, system] of [
+  ['2026-12-31T20:00Z', 'light', 'dark'],
+  ['2026-12-31T06:00Z', 'dark', 'light'],
+] as const) {
+  test(`arrives ${wanted} when the bay is, on a ${system} system`, async ({ browser }) => {
+    const page = await browser.newPage({ timezoneId: 'Asia/Tokyo', colorScheme: system, reducedMotion: 'reduce' })
+    await page.clock.install({ time: new Date(time) })
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-theme', wanted)
-    await expect(theme(page)).toHaveAccessibleName(`Switch to ${wanted === 'dark' ? 'light' : 'dark'} theme`)
+    await expect(theme(page)).toHaveAccessibleName(`Switch to ${system} theme`)
     await expect.poll(() => page.locator('.scene img').evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(wanted === 'dark' ? /night/ : /day/)
     await page.close()
   })
 }
 
 for (const storage of ['saved', 'refused']) {
-  test(`an open page turns with the clock until a choice is made (${storage})`, async ({ browser }) => {
-    const page = await browser.newPage({ timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce' })
+  test(`an open page turns with the sun until a choice is made (${storage})`, async ({ browser }) => {
+    const page = await browser.newPage({ timezoneId: 'Asia/Tokyo', reducedMotion: 'reduce' })
     if (storage === 'refused')
       await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('no', 'SecurityError') } }))
-    await page.clock.install({ time: new Date('2026-12-31T18:58:00-08:00') })
+    await page.clock.install({ time: new Date('2026-12-31T00:59:00Z') })
     await page.goto('/')
     const html = page.locator('html')
     await expect(html).toHaveAttribute('data-theme', 'light')
-    await page.clock.fastForward('03:00')
+    await page.clock.fastForward('05:00')
     await expect(html).toHaveAttribute('data-theme', 'dark')
     await expect(theme(page)).toHaveAccessibleName('Switch to light theme')
 
     await theme(page).click() // light at night is a choice
-    await page.clock.fastForward('03:00')
+    await page.clock.fastForward('05:00')
     await expect(html).toHaveAttribute('data-theme', 'light')
     await page.clock.fastForward('24:00:00')
     await expect(html).toHaveAttribute('data-theme', 'light')
 
-    await theme(page).click() // dark at night is the clock again
-    await page.clock.fastForward('12:00:00')
+    await theme(page).click() // dark at night is the sun again
+    await page.clock.fastForward('18:00:00')
     await expect(html).toHaveAttribute('data-theme', 'light')
     await page.close()
   })

@@ -10,7 +10,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 /** Shore: how far down the picture the scene ends. Below it is only sand. */
 async function still({ width, height, scheme, shore = 1, css = '' }) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 })
-  const start = new Date(2026, 0, 1, scheme === 'dark' ? 22 : 12).getTime() // the theme follows the clock
+  const start = Date.UTC(2026, 0, 1, scheme === 'dark' ? 6 : 20) // the theme follows the sun over the bay
   await page.route('**/v1/sea', (route) => route.abort())
   await page.clock.install({ time: start })
   await page.goto(site)
