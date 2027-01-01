@@ -16,3 +16,13 @@ export const site = {
     { label: 'Libraries', items: ['LightGBM', 'OpenCV', 'NumPy', 'React Native', 'Expo', 'React', 'MapLibre', 'PySide6'] },
   ],
 }
+
+/** A project's day colour in the light of a sunset. */
+const evening = (day: string) => {
+  const [from, sun] = [day, '#d8a78c'].map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)))
+  return `#${from!.map((value, i) => Math.round(value + (sun![i]! - value) * 0.4).toString(16).padStart(2, '0')).join('')}`
+}
+export const hours = ([day, night]: [string, string]): [string, string, string] => [day, evening(day), night]
+/** The colour of the hour. The sun moves --late from 0% to 100% over the light day. */
+export const byHour = ([day, sunset, night]: [string, string, string]) =>
+  `light-dark(color-mix(in srgb-linear, ${day}, ${sunset} var(--late)), ${night})`

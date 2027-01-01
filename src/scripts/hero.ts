@@ -1,7 +1,7 @@
 import type { Coast } from './coast'
 import { hands } from './hands'
 import { between, CALM, read, report, seaOf } from './sea'
-import { isDark } from './site'
+import { dimmed, isDark } from './site'
 
 const stage = document.querySelector<HTMLElement>('.scene')!
 const frame = stage.querySelector<HTMLElement>('.frame')!
@@ -26,7 +26,8 @@ let request = 0
 let last = 0
 let clock = START
 let since = root.classList.contains('fresh') ? 0 : ARRIVED
-let night = Number(isDark())
+let dim = dimmed()
+let night = isDark() ? 1 : dim / 2 // the sunset is halfway
 let playing = true
 let seen = true
 let [before, after, turned] = [CALM, CALM, 1]
@@ -59,8 +60,9 @@ function tick(now: number) {
     since += step
     turned = Math.min(1, turned + step / TURN)
   }
-  const goal = Number(isDark())
-  night = goal ? Math.min(1, night + step / DUSK) : Math.max(0, night - step / DUSK)
+  if (!isDark()) dim = dimmed()
+  const goal = isDark() ? 1 : dim / 2
+  night = goal > night ? Math.min(goal, night + step / DUSK) : Math.max(goal, night - step / DUSK)
   const ease = 1 - Math.exp(-step * 3)
   look.x += (pointer.x - look.x) * ease
   look.y += (pointer.y - look.y) * ease
@@ -78,7 +80,7 @@ function tick(now: number) {
 
   const pulled = hand.follow(step)
   const cut = wipe ? (GRIP / 2 + (wipe.valueAsNumber / 100) * (canvas.clientWidth - GRIP)) / canvas.clientWidth : 1
-  scene.draw({ time: clock, since, night: night * night * (3 - 2 * night), look, sea: between(before, after, turned), boat: hand.boat, cut })
+  scene.draw({ time: clock, since, night, dim, look, sea: between(before, after, turned), boat: hand.boat, cut })
   show(true)
   if (seen && (playing || pulled || night !== goal)) request = requestAnimationFrame(tick)
 }
