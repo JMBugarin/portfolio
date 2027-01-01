@@ -4,7 +4,7 @@ import Cards from '../../components/Cards.astro'
 import Flow from '../../components/Flow.astro'
 import MediaFigure from '../../components/MediaFigure.astro'
 import { newestFirst } from '../../data/projects'
-import { href, site } from '../../data/site'
+import { byHour, hours, href, site } from '../../data/site'
 import Base from '../../layouts/Base.astro'
 
 export async function getStaticPaths() {
@@ -21,8 +21,8 @@ const screens = inGroup('interface').sort((a, b) => a.width / a.height - b.width
 const figures = inGroup('results')
 ---
 
-<Base title={`${title} · ${site.name}`} description={description} bars={tint}>
-  <article class="project" style={`--tint: light-dark(${tint.join()})`}>
+<Base title={`${title} · ${site.name}`} description={description} bars={hours(tint)}>
+  <article class="project" style={`--tint: ${byHour(hours(tint))}`}>
     <header>
       <div class="wrap">
         <h1>{title}</h1>

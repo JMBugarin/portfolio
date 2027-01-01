@@ -21,7 +21,7 @@ const test = base.extend<object, { browser: Browser }>({
         await context.route('**/v1/sea', (route) => route.fulfill({ json: silent, headers: { 'access-control-allow-origin': '*' } }))
         // The theme follows the real sun. Here it is day, or night for a dark page, unless a test brings its own time zone.
         if (!options?.timezoneId)
-          await context.addInitScript((now) => Object.defineProperty(window, 'themeBySun', { get: () => () => now, set() {} }), options?.colorScheme === 'dark' ? 'dark' : 'light')
+          await context.addInitScript((now) => Object.defineProperty(window, 'sunset', { get: () => () => now, set() {} }), options?.colorScheme === 'dark' ? 1 : 0)
         return context
       }
       await use(browser)
@@ -642,9 +642,9 @@ for (const [rise, set] of [
       page.evaluate((now) => {
         const real = Date.now
         Date.now = () => now
-        const theme = themeBySun()
+        const gone = sunset()
         Date.now = real
-        return theme
+        return gone < 1 ? 'light' : 'dark'
       }, Date.parse(time) + minutes * 60_000)
     expect([await at(rise, -2), await at(rise, 2), await at(set, -2), await at(set, 2)]).toEqual(['dark', 'light', 'light', 'dark'])
     await page.close()
@@ -665,6 +665,63 @@ for (const [time, wanted, system] of [
     await page.close()
   })
 }
+
+test('the light page fades towards sunset, comes back in the morning, and keeps its full light by choice', async ({ browser }) => {
+  const page = await browser.newPage({ timezoneId: 'Asia/Tokyo', reducedMotion: 'reduce' })
+  const html = page.locator('html')
+  /** The page's colour as the screen shows it. */
+  const paper = async () => {
+    await page.evaluate(() => document.querySelector('.project h2')!.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    const { channels } = await sharp(await page.screenshot({ clip: { x: 0, y: 300, width: 8, height: 8 } })).stats()
+    return channels.slice(0, 3).reduce((sum, { mean }) => sum + mean, 0)
+  }
+  const dim = () => html.evaluate((el) => Number(el.style.getPropertyValue('--dim')))
+  const look = async () => [await dim(), await paper()] as const
+  await page.clock.install({ time: new Date('2026-12-31T20:11:00Z') }) // solar noon
+  await page.goto('/projects/pacer/')
+  const noon = await look()
+  await page.clock.fastForward('03:00:00')
+  const afternoon = await look()
+  await page.clock.fastForward('01:45:00')
+  const evening = await look()
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  expect(noon[0]).toBeLessThan(0.001)
+  expect(afternoon[0]).toBeGreaterThan(0.1)
+  expect(evening[0]).toBeGreaterThan(0.85)
+  expect(noon[1]).toBeGreaterThan(afternoon[1] + 5)
+  expect(afternoon[1]).toBeGreaterThan(evening[1] + 30)
+
+  await page.clock.fastForward('02:00:00')
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  expect(await dim()).toBe(0)
+  await theme(page).click()
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  expect((await look())[1]).toBeCloseTo(noon[1], 0)
+  await theme(page).click()
+
+  await page.clock.fastForward('12:30:00') // just after sunrise
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  const morning = await dim()
+  expect(morning).toBeGreaterThan(0.7)
+  await page.clock.fastForward('02:00:00')
+  expect(await dim()).toBeLessThan(morning - 0.3)
+  await page.close()
+})
+
+test('the water meets the page without a seam at every hour', { tag: '@desktop' }, async ({ browser }) => {
+  for (const gone of [0, 0.5, 0.95]) {
+    const page = await browser.newPage({ timezoneId: 'Asia/Tokyo' })
+    await page.addInitScript((now) => Object.defineProperty(window, 'sunset', { get: () => () => now, set() {} }), gone)
+    await page.goto('/')
+    await expect(page.locator('.scene')).toHaveClass(/live/)
+    await page.waitForTimeout(3000)
+    const end = await page.locator('.scene').evaluate((el) => el.getBoundingClientRect().bottom)
+    const strip = async (y: number) => (await sharp(await page.screenshot({ clip: { x: 20, y, width: 40, height: 2 } })).stats()).channels.slice(0, 3).map(({ mean }) => mean)
+    const [sand, paper] = [await strip(end - 5), await strip(end + 4)]
+    for (const i of [0, 1, 2]) expect(Math.abs(sand[i]! - paper[i]!), `${gone}`).toBeLessThan(3)
+    await page.close()
+  }
+})
 
 for (const storage of ['saved', 'refused']) {
   test(`an open page turns with the sun until a choice is made (${storage})`, async ({ browser }) => {

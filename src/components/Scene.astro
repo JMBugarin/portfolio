@@ -26,7 +26,7 @@ const alt =
       const options = { alpha: true, antialias: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true }
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
       if (calm || !canvas.getContext('webgl2', options)) canvas.parentElement.classList.add('still')
-      applyTheme()
+      applyTheme(themeChoice())
     }
   </script>
   <button type="button" class="motion" aria-label="Pause the motion" hidden><span></span></button>

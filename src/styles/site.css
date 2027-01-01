@@ -1,12 +1,15 @@
 :root {
   color-scheme: light dark;
-  --page: light-dark(#f6f3ec, #1a2230);
-  --card: light-dark(#fffdf9, #242f41);
+  /* How far the light day has gone to sunset. Base.astro sets --dim from the sun, and the night has colours of its own. */
+  --dim: 0;
+  --late: calc(var(--dim) * 100%);
+  --page: light-dark(color-mix(in srgb-linear, #f6f3ec, #e3cebd var(--late)), #1a2230); /* the sand in coast.ts has the same three */
+  --card: light-dark(color-mix(in srgb-linear, #fffdf9, #efdfd2 var(--late)), #242f41);
   --ink: light-dark(#27353d, #ece6d9);
-  --soft: light-dark(#56656c, #aeb9c4);
-  --line: light-dark(#e1dbcd, #38455c);
+  --soft: light-dark(color-mix(in srgb-linear, #56656c, #434f56 var(--late)), #aeb9c4);
+  --line: light-dark(color-mix(in srgb-linear, #e1dbcd, #c9b3a3 var(--late)), #38455c);
   --coral: light-dark(#f0a68f, #eba28b); /* always behind dark text */
-  --sea: light-dark(#a9dad3, #1f4152);
+  --sea: light-dark(color-mix(in srgb-linear, #a9dad3, #a3b9b6 var(--late)), #1f4152);
   --gutter: clamp(1.25rem, 4vw, 3.5rem);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
   scroll-padding-top: 2rem;
@@ -186,11 +189,11 @@ footer {
   stroke-linejoin: round;
 }
 .quiet {
-  background: light-dark(#fffdf9c7, #b4c6cdd9);
+  background: light-dark(color-mix(in srgb-linear, #fffdf9c7, #f6e6d9c7 var(--late)), #b4c6cdd9);
   backdrop-filter: blur(6px);
 }
 .quiet:hover {
-  background: light-dark(#fffdf9, #cbd8dc);
+  background: light-dark(color-mix(in srgb-linear, #fffdf9, #fbeee4 var(--late)), #cbd8dc);
 }
 
 /* Navigation */
@@ -287,17 +290,23 @@ footer {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    light-dark(#7cc4cb, #17304a),
-    light-dark(#b4e0df, #274b66) 28%,
-    light-dark(#e9f3e3, #527f8c) 53%,
-    light-dark(#8fd3c9, #1b4254) 54%,
-    light-dark(#a4e4d6, #133b4c) 84%,
+    light-dark(color-mix(in srgb-linear, #7cc4cb, #85a6b6 var(--late)), #17304a),
+    light-dark(color-mix(in srgb-linear, #b4e0df, #cfc3bd var(--late)), #274b66) 28%,
+    light-dark(color-mix(in srgb-linear, #e9f3e3, #ffd7b0 var(--late)), #527f8c) 53%,
+    light-dark(color-mix(in srgb-linear, #8fd3c9, #8fa3a3 var(--late)), #1b4254) 54%,
+    light-dark(color-mix(in srgb-linear, #a4e4d6, #ecc3ae var(--late)), #133b4c) 84%,
     var(--page) 92%
   );
 }
 .scene.live::before {
   opacity: 0;
   transition: opacity 0s 0.8s;
+}
+.scene img {
+  filter: brightness(calc(1 - 0.12 * var(--dim))) sepia(calc(0.4 * var(--dim)));
+}
+:root[data-theme='dark'] .scene img {
+  filter: none;
 }
 .scene canvas {
   position: absolute;
@@ -482,11 +491,11 @@ footer {
   background: var(--tint);
 }
 .screen::after {
-  /* Bright screenshots, turned down at night */
+  /* Bright screenshots, turned down towards the evening */
   content: '';
   position: absolute;
   inset: 0;
-  background: light-dark(transparent, #1a22302e);
+  background: light-dark(rgb(74 44 30 / calc(var(--dim) * 0.14)), #1a22302e);
 }
 .screen img {
   width: 100%;
@@ -596,13 +605,13 @@ footer {
   --sky: clamp(11rem, 18vw, 15rem);
   margin-top: var(--sky);
   padding-block: 1.5rem clamp(4rem, 8vw, 6rem);
-  background: linear-gradient(var(--sea), color-mix(in srgb, var(--sea), light-dark(#7fc0c0, #14262f) 45%));
+  background: linear-gradient(var(--sea), color-mix(in srgb, var(--sea), light-dark(color-mix(in srgb-linear, #7fc0c0, #7d9fa3 var(--late)), #14262f) 45%));
   /* A sky over the margin, so that pale sails show on a pale page */
   border-image: linear-gradient(
       transparent,
-      light-dark(#e0efe8, #1e303f) calc(var(--sky) * 0.3),
-      light-dark(#d0e9e4, #264357) calc(var(--sky) * 0.65),
-      light-dark(#cbe7e2, #33566a) var(--sky),
+      light-dark(color-mix(in srgb-linear, #e0efe8, #ecd3c0 var(--late)), #1e303f) calc(var(--sky) * 0.3),
+      light-dark(color-mix(in srgb-linear, #d0e9e4, #f0c6ad var(--late)), #264357) calc(var(--sky) * 0.65),
+      light-dark(color-mix(in srgb-linear, #cbe7e2, #e9bfa6 var(--late)), #33566a) var(--sky),
       transparent 0
     )
     fill 0 / 0 / var(--sky) 0 0;
@@ -616,7 +625,7 @@ footer {
 }
 .sail,
 .hull {
-  fill: light-dark(#fffdf6, #dfe0da);
+  fill: light-dark(color-mix(in srgb-linear, #fffdf6, #fbeadb var(--late)), #dfe0da);
 }
 #contact .lead {
   margin-block: 0.75rem 1.75rem;
