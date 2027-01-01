@@ -51,11 +51,14 @@ const absolute = (path: string) => new URL(path, Astro.site).href
     <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
     {[heading, text].map((font) => <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />)}
     <script is:inline>
-      // A saved choice beats the system setting, so point every prefers-color-scheme query at it.
-      function applyTheme(choice) {
+      function themeByClock() {
+        const hour = new Date().getHours()
+        return hour >= 7 && hour < 19 ? 'light' : 'dark'
+      }
+      // The system setting only decides without scripts, so point every prefers-color-scheme query at the theme.
+      function applyTheme(theme) {
         const root = document.documentElement
-        if (choice) root.dataset.theme = choice
-        if (!root.dataset.theme) return
+        if (theme) root.dataset.theme = theme
         for (const el of document.querySelectorAll('[media*="prefers-color-scheme"], [data-media]')) {
           el.dataset.media ??= el.getAttribute('media')
           const query = el.dataset.media.includes(root.dataset.theme) ? '(min-width: 0)' : '(max-width: 0)'
@@ -68,9 +71,13 @@ const absolute = (path: string) => new URL(path, Astro.site).href
         const kind = performance.getEntriesByType('navigation')[0]?.type
         if (kind === 'reload' || (kind !== 'back_forward' && !document.referrer.startsWith(location.origin))) document.documentElement.classList.add('fresh')
       }
-      try {
-        applyTheme(localStorage.theme)
-      } catch {}
+      {
+        let saved
+        try {
+          saved = localStorage.theme
+        } catch {}
+        applyTheme(saved || themeByClock())
+      }
     </script>
     <slot name="head" />
   </head>

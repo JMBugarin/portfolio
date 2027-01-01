@@ -9,9 +9,10 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 
 /** Shore: how far down the picture the scene ends. Below it is only sand. */
 async function still({ width, height, scheme, shore = 1, css = '' }) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: scheme })
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 })
+  const start = new Date(2026, 0, 1, scheme === 'dark' ? 22 : 12).getTime() // the theme follows the clock
   await page.route('**/v1/sea', (route) => route.abort())
-  await page.clock.install({ time: 0 })
+  await page.clock.install({ time: start })
   await page.goto(site)
   await page.addStyleTag({
     content: `.nav, .pitch, .motion, .caption, #projects { display: none !important }
@@ -19,7 +20,7 @@ async function still({ width, height, scheme, shore = 1, css = '' }) {
       .scene * { transition: none !important } ${css}`,
   })
   await page.locator('.scene.live').waitFor()
-  await page.clock.pauseAt(10_000)
+  await page.clock.pauseAt(start + 10_000)
   await page.clock.runFor(6_000) // until everything has arrived
   await page.evaluate(() => document.querySelector('.motion').click()) // at rest: no bulb flickers and no ring crosses the bay
   await page.clock.runFor(400)

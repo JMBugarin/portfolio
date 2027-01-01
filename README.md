@@ -32,7 +32,7 @@ npm run e2e      # Playwright against the built site in Chrome, Firefox and WebK
 | `src/scripts/hero.ts` | Starts, pauses and resizes the scene, and asks for new readings |
 | `src/scripts/site.ts` | The theme button |
 | `src/pages/bay.astro` | The page about how the scene was made |
-| `src/layouts/Base.astro` | Page head, and the inline script that applies a saved theme before first paint |
+| `src/layouts/Base.astro` | Page head, and the inline script that picks the theme before first paint |
 | `public/media/<project>/` | Demo videos and screenshots |
 | `art/` | Blender scripts, their data, and the scripts that make the pictures |
 | `sea/` | The Go service that reads the buoy and the gauge |
@@ -49,7 +49,7 @@ The water is a grid that six long waves push up and down. Twelve shorter waves o
 
 Each letter is a damped spring that starts under water. They are let go 0.035 s apart from left to right, so the name comes up almost as one. Together they send a single swell over the water, shaped like a stadium round the whole name. It is one broad crest, about eight letter heights across, and it moves at 4.4 letter heights a second. Short ripples ride on it so that you can see it pass. The water shader draws it, and the boat reads the same formula on the CPU. The swell pushes the boat like a pendulum with a period of about four seconds, so it starts to rock about five seconds after the name comes up and settles over the next eight. All the while the boat drifts to the right, behind the jetty, out of the picture and back in on the left. At night, about every five seconds, one letter's bulbs dip a few times, like a loose bulb. The schedule comes from a hash of the time, so it needs no state and `motion.ts` can be tested without a browser.
 
-The theme choice is saved in `localStorage`, and `applyTheme` points every `prefers-color-scheme` query at it. Without a saved choice the system setting decides, even without JavaScript.
+The theme follows the visitor's clock: light from 7:00 to 19:00 and dark for the rest of the day. An open page changes by itself when the hour comes. The theme button overrides the clock, and that choice is saved in `localStorage`. Switching back to the theme that matches the hour clears it, so the page follows the clock again. `applyTheme` points every `prefers-color-scheme` query at the theme. Without JavaScript the system setting decides.
 
 A still picture stands in for visitors who prefer reduced motion, have no WebGL2 or run no scripts. Nobody else downloads it. `site.css` sizes its frame so that the whole name fits in any window, and the live scene lines up with that frame. The scene stops when it is off screen or when you press pause. A slow device gets fewer pixels, and the still picture if that isn't enough.
 

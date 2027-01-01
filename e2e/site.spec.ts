@@ -19,6 +19,9 @@ const test = base.extend<object, { browser: Browser }>({
       browser.newContext = async (options) => {
         const context = await open(options)
         await context.route('**/v1/sea', (route) => route.fulfill({ json: silent, headers: { 'access-control-allow-origin': '*' } }))
+        // The theme follows the clock. Here it is noon, or ten at night for a dark page, unless a test brings its own time zone.
+        if (!options?.timezoneId)
+          await context.addInitScript((hour) => (Date.prototype.getHours = () => hour), options?.colorScheme === 'dark' ? 22 : 12)
         return context
       }
       await use(browser)
@@ -296,7 +299,7 @@ test('on a phone, a tap finds the boat and the lighthouse where they are drawn',
   await page.touchscreen.tap(195, 330) // the sky between them
   await page.touchscreen.tap(125, 445) // the hull
   await expect(html).toHaveAttribute('data-horn', 'sounded')
-  await expect(html).not.toHaveAttribute('data-theme')
+  await expect(html).toHaveAttribute('data-theme', 'light')
   await page.touchscreen.tap(273, 430) // the foot of the tower
   await expect(html).toHaveAttribute('data-theme', 'dark')
   await page.close()
@@ -588,7 +591,7 @@ test('a still downloads only when it is needed, and only the right one', async (
   }
 })
 
-test('one button changes the theme, and the choice beats the system setting', { tag: '@desktop' }, async ({ browser }) => {
+test('one button changes the theme, and the choice stays on the next page', { tag: '@desktop' }, async ({ browser }) => {
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const still = () => page.locator('.scene img').evaluate((img: HTMLImageElement) => img.currentSrc)
@@ -624,12 +627,48 @@ test('the sun goes down while the page changes theme', { tag: '@desktop' }, asyn
   await expect.poll(sky).toBeLessThan(90)
 })
 
-test('follows a dark system without being asked', async ({ browser }) => {
-  const page = await browser.newPage({ colorScheme: 'dark' })
-  await page.goto('/')
-  await expect(theme(page)).toHaveAccessibleName('Switch to light theme')
-  await page.close()
-})
+for (const [time, wanted] of [
+  ['06:59', 'dark'],
+  ['07:00', 'light'],
+  ['18:59', 'light'],
+  ['19:00', 'dark'],
+] as const) {
+  test(`at ${time} the page is ${wanted}, whatever the system says`, async ({ browser }) => {
+    const page = await browser.newPage({ timezoneId: 'America/Los_Angeles', colorScheme: wanted === 'dark' ? 'light' : 'dark', reducedMotion: 'reduce' })
+    await page.clock.install({ time: new Date(`2026-12-31T${time}:00-08:00`) })
+    await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', wanted)
+    await expect(theme(page)).toHaveAccessibleName(`Switch to ${wanted === 'dark' ? 'light' : 'dark'} theme`)
+    await expect.poll(() => page.locator('.scene img').evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(wanted === 'dark' ? /night/ : /day/)
+    await page.close()
+  })
+}
+
+for (const storage of ['saved', 'refused']) {
+  test(`an open page turns with the clock until a choice is made (${storage})`, async ({ browser }) => {
+    const page = await browser.newPage({ timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce' })
+    if (storage === 'refused')
+      await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('no', 'SecurityError') } }))
+    await page.clock.install({ time: new Date('2026-12-31T18:58:00-08:00') })
+    await page.goto('/')
+    const html = page.locator('html')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.clock.fastForward('03:00')
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    await expect(theme(page)).toHaveAccessibleName('Switch to light theme')
+
+    await theme(page).click() // light at night is a choice
+    await page.clock.fastForward('03:00')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.clock.fastForward('24:00:00')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+
+    await theme(page).click() // dark at night is the clock again
+    await page.clock.fastForward('12:00:00')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.close()
+  })
+}
 
 for (const id of projects) {
   test(`${id} leads with its result and shows its work`, async ({ page }) => {
