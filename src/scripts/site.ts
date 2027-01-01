@@ -1,34 +1,53 @@
+type Theme = 'light' | 'dark'
 declare global {
-  function applyTheme(choice?: 'light' | 'dark'): void
+  function applyTheme(theme?: Theme): void
+  function themeBySun(): Theme
 }
 
 let switching: ViewTransition | undefined
+let unsaved: Theme | undefined // Private windows can refuse storage. The choice still holds for this page.
 const root = document.documentElement
-const system = matchMedia('(prefers-color-scheme: dark)')
 const button = document.querySelector<HTMLButtonElement>('.theme')!
 
-export const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : system.matches)
+export const isDark = () => root.dataset.theme === 'dark'
 
-function changed() {
+function label() {
   button.setAttribute('aria-label', isDark() ? 'Switch to light theme' : 'Switch to dark theme')
-  root.dispatchEvent(new Event('themechange'))
 }
 
-button.addEventListener('click', () => {
-  const choice = isDark() ? 'light' : 'dark'
-  try {
-    localStorage.theme = choice
-  } catch {
-    // Private windows can refuse storage. The choice still holds for this page.
-  }
+function turn(theme: Theme) {
   const change = () => {
-    applyTheme(choice)
-    changed()
+    applyTheme(theme)
+    label()
+    root.dispatchEvent(new Event('themechange'))
   }
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
   root.classList.add('switching')
   const transition = (switching = document.startViewTransition(change))
   transition.finished.finally(() => transition === switching && root.classList.remove('switching'))
+}
+
+button.addEventListener('click', () => {
+  const choice = isDark() ? 'light' : 'dark'
+  // Back to what the sun says is back to following it.
+  unsaved = choice === themeBySun() ? undefined : choice
+  try {
+    if (unsaved) localStorage.theme = unsaved
+    else localStorage.removeItem('theme')
+    unsaved = undefined
+  } catch {}
+  turn(choice)
 })
-system.addEventListener('change', changed)
-changed()
+
+function follow() {
+  if (document.hidden) return
+  let choice = unsaved
+  try {
+    choice ??= localStorage.theme
+  } catch {}
+  const theme = choice || themeBySun()
+  if (theme !== root.dataset.theme) turn(theme)
+}
+setInterval(follow, 60_000)
+document.addEventListener('visibilitychange', follow)
+label()

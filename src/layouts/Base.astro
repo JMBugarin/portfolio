@@ -51,11 +51,24 @@ const absolute = (path: string) => new URL(path, Astro.site).href
     <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
     {[heading, text].map((font) => <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />)}
     <script is:inline>
-      // A saved choice beats the system setting, so point every prefers-color-scheme query at it.
-      function applyTheme(choice) {
+      // Light while the sun is up at Walton Lighthouse. The Astronomical Almanac's short formula for the sun, good to about a minute.
+      window.themeBySun = () => {
+        const { PI, sin, cos, asin, atan2 } = Math
+        const rad = PI / 180
+        const [north, east] = [36.96 * rad, -122]
+        const days = Date.now() / 86_400_000 - 10_957.5 // since noon on 1 January 2000, UTC
+        const orbit = (357.528 + 0.9856003 * days) * rad
+        const along = (280.46 + 0.9856474 * days + 1.915 * sin(orbit) + 0.02 * sin(2 * orbit)) * rad
+        const tilt = 23.439 * rad
+        const declination = asin(sin(tilt) * sin(along))
+        const turned = (280.4606 + 360.9856474 * days + east) * rad - atan2(cos(tilt) * sin(along), cos(along))
+        const height = asin(sin(north) * sin(declination) + cos(north) * cos(declination) * cos(turned))
+        return height > -0.833 * rad ? 'light' : 'dark' // the air lifts the sun, and its top edge counts
+      }
+      // The system setting only decides without scripts, so point every prefers-color-scheme query at the theme.
+      function applyTheme(theme) {
         const root = document.documentElement
-        if (choice) root.dataset.theme = choice
-        if (!root.dataset.theme) return
+        if (theme) root.dataset.theme = theme
         for (const el of document.querySelectorAll('[media*="prefers-color-scheme"], [data-media]')) {
           el.dataset.media ??= el.getAttribute('media')
           const query = el.dataset.media.includes(root.dataset.theme) ? '(min-width: 0)' : '(max-width: 0)'
@@ -68,9 +81,13 @@ const absolute = (path: string) => new URL(path, Astro.site).href
         const kind = performance.getEntriesByType('navigation')[0]?.type
         if (kind === 'reload' || (kind !== 'back_forward' && !document.referrer.startsWith(location.origin))) document.documentElement.classList.add('fresh')
       }
-      try {
-        applyTheme(localStorage.theme)
-      } catch {}
+      {
+        let saved
+        try {
+          saved = localStorage.theme
+        } catch {}
+        applyTheme(saved || themeBySun())
+      }
     </script>
     <slot name="head" />
   </head>
