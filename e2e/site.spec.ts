@@ -32,8 +32,18 @@ const projects = ['pacer', 'internship-radar', 'parity', 'classmap-transit', 'ti
 const pages = ['/', '/bay/', ...projects.map((id) => `/projects/${id}/`)]
 const phone = { width: 390, height: 844 }
 const picture = /^My name in marquee letters/
-/** What a browser logs when a test takes its graphics away, and Firefox's advice about drawing without a buffer and unpacking a stream. */
-const expected = /CONTEXT_LOST_WEBGL|WebGL context was lost|without vertex attrib 0 array|execution of microtasks/
+/** The warnings of a browser that loses its graphics, and Firefox's advice about drawing without a buffer and unpacking a stream. */
+const known = /CONTEXT_LOST_WEBGL|WebGL context was lost|without vertex attrib 0 array|execution of microtasks/
+
+function problemsOn(page: Page) {
+  const problems: string[] = []
+  page.on('pageerror', (error) => problems.push(error.message))
+  page.on('console', (message) => {
+    const [type, text] = [message.type(), message.text()]
+    if (type === 'error' || (type === 'warning' && !known.test(text))) problems.push(text)
+  })
+  return problems
+}
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const theme = (page: Page) => page.getByRole('banner').getByRole('button')
@@ -433,9 +443,7 @@ test('the page behind the scene wipes between the picture and its wireframe', { 
 
 for (const paused of [false, true]) {
   test(`the scene comes back after losing its graphics context while ${paused ? 'paused' : 'playing'}`, async ({ page }) => {
-    const problems: string[] = []
-    page.on('pageerror', (error) => problems.push(error.message))
-    page.on('console', (message) => /^(warning|error)$/.test(message.type()) && !expected.test(message.text()) && problems.push(message.text()))
+    const problems = problemsOn(page)
     await page.goto('/')
     const scene = page.locator('.scene')
     const canvas = scene.locator('canvas')
@@ -469,11 +477,7 @@ async function restoreDuringLoad(page: Page) {
 }
 
 test('a late mesh cannot replace the recovered scene', async ({ page }) => {
-  const problems: string[] = []
-  page.on('pageerror', (error) => problems.push(error.message))
-  page.on('console', (message) => {
-    if (/webgl/i.test(message.text()) && !expected.test(message.text())) problems.push(message.text())
-  })
+  const problems = problemsOn(page)
   const first = new Promise<Route>((resolve) => {
     void page.route('**/*.bin', (route) => resolve(route), { times: 1 })
   })
