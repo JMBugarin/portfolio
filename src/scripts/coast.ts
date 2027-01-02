@@ -647,12 +647,13 @@ const encoded = (value: number) => (value < 0.0031308 ? value * 12.92 : 1.055 * 
 const sand = Object.keys(tones).indexOf('page')
 
 /** Every tone between morning (0), sunset (0.5) and night (1). */
-function tonesAt(night: number, dim: number, dark: number) {
+function tonesAt(night: number, dim: number) {
   const from = night < 0.5 ? 0 : 1
   const all = palette.map((times) => times[from]!.map((value, i) => mix(value, times[from + 1]![i]!, night * 2 - from)))
   // The sand runs into the page, which fades straight from its colour of the hour to its night.
-  const [day, late, black] = palette[sand]!
-  all[sand] = day!.map((value, i) => linear(mix(encoded(mix(value, late![i]!, dim)), encoded(black![i]!), dark)))
+  const [day, late, dark] = palette[sand]!
+  const t = clamp((night - dim / 2) / (1 - dim / 2))
+  all[sand] = day!.map((value, i) => linear(mix(encoded(mix(value, late![i]!, dim)), encoded(dark![i]!), t)))
   return new Float32Array(all.flat())
 }
 
@@ -793,8 +794,6 @@ export interface Moment {
   night: number
   /** How far the light page around the scene has gone to its sunset colours. */
   dim: number
-  /** How far the page around the scene has gone from its light theme (0) to its dark one (1). */
-  dark: number
   /** Where the pointer moves the view. */
   look: { x: number; y: number }
   sea: Sea
@@ -870,7 +869,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, wired
   }
 
   function draw(moment: Moment) {
-    const { time, since, night, dim, dark, look, sea } = moment
+    const { time, since, night, dim, look, sea } = moment
     const [w, h] = [canvas.width, canvas.height]
     if (!(Math.abs(sea.tide - flooded) < 0.03)) shapes.flood((flooded = sea.tide))
     const settle = (1 - clamp(since / 2.8)) ** 3
@@ -880,7 +879,7 @@ export async function coast(canvas: HTMLCanvasElement, frame: HTMLElement, wired
     const waves = wavesOf(sea)
     const wave = new Float32Array(waves.flatMap(({ x, z, speed, phase }) => [x, z, (phase - speed * time) % (2 * Math.PI), 0]))
     const heights = new Float32Array(waves.map(({ height }) => height))
-    const tone = tonesAt(night, dim, dark)
+    const tone = tonesAt(night, dim)
     const { buoys, pushes, name, ...placed } = arrange(shot, moment, waves, lens[0], eye[2])
     things = placed.things
     const nightfall = clamp(night * 1.6 - 0.6)

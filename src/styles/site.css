@@ -148,7 +148,7 @@ footer {
 .skip:not(:focus) {
   translate: 0 -200%;
 }
-:root:not(.js) :is(.theme, .dial) {
+:root:not(.js) .theme {
   display: none;
 }
 
@@ -383,50 +383,6 @@ footer {
 }
 .motion:hover {
   color: var(--ink);
-}
-.dial {
-  position: absolute;
-  z-index: 2;
-  bottom: 0;
-  left: var(--gutter);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--soft);
-}
-.dial svg {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.dial input {
-  width: 9rem;
-  height: 2.75rem;
-  margin: 0;
-  appearance: none;
-  background: linear-gradient(90deg, #a6dbdb, #ffc9a0 55%, #4a7591) 50% / 100% 0.375rem no-repeat;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-.dial input::-webkit-slider-thumb {
-  appearance: none;
-  width: 1.375rem;
-  height: 1.375rem;
-  border: 2px solid var(--card);
-  border-radius: 50%;
-  box-shadow: none; /* iPhones give it one */
-  background: var(--coral);
-}
-.dial input::-moz-range-thumb {
-  box-sizing: border-box;
-  width: 1.375rem;
-  height: 1.375rem;
-  border: 2px solid var(--card);
-  border-radius: 50%;
-  background: var(--coral);
 }
 .helm {
   /* The boat's button shows up when the keyboard gets to it. */
@@ -921,7 +877,7 @@ footer {
   .caption {
     margin-top: -1.25rem;
   }
-  :is(.dial, .motion) {
+  .motion {
     bottom: -1rem;
   }
 }
@@ -939,7 +895,7 @@ footer {
   .caption {
     height: auto;
     min-height: 3.2em; /* two lines, so nothing moves when the reading arrives */
-    margin-block: 0.5rem 1.25rem;
+    margin-block: 0 1.25rem;
     padding-right: var(--gutter);
     text-align: left;
   }
@@ -1083,22 +1039,13 @@ footer {
     & .pitch {
       view-transition-name: pitch;
     }
-    & .dial {
-      view-transition-name: dial;
-    }
     & .caption {
       view-transition-name: caption;
     }
-    /* A hand may still be on the slider */
-    &::view-transition {
-      pointer-events: none;
-    }
-    &::view-transition-old(scene),
-    &::view-transition-old(dial) {
+    &::view-transition-old(scene) {
       display: none;
     }
-    &::view-transition-new(scene),
-    &::view-transition-new(dial) {
+    &::view-transition-new(scene) {
       animation: none;
     }
   }
