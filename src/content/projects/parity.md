@@ -2,11 +2,11 @@
 title: Parity
 started: 2026-11-21
 tint: ['#d3e3ee', '#354a66']
-summary: Keeps a streaming LLM reply going when its server dies. With vLLM on a CPU, 730 of 730 test replies matched.
+summary: Keeps a streaming LLM reply going when its server dies. I killed vLLM servers on a GPU in the middle of 60 replies, and all 60 finished.
 description: A Go gateway for vLLM. When the server behind a streaming reply dies, it carries the reply on from another one without losing or repeating a token.
 result:
-  value: 730 of 730
-  label: test replies matched vLLM's own, token for token, after 880 resumes. The model was Qwen3-0.6B on a CPU.
+  value: 30 of 30
+  label: replies matched the uncut ones, token for token, after I killed the vLLM server behind them on an NVIDIA A10. That was with vLLM's batch-invariant mode on.
 stack: [Go, vLLM, Kubernetes, Server-Sent Events, Prometheus, OpenTelemetry, GitHub Actions]
 code: https://github.com/JMBugarin/parity
 problem: When a server dies halfway through a streaming reply, the reader is left with half an answer. Trying again starts from the beginning, and with sampling on, the second answer won't match the half already on screen. A load balancer can't help, because it doesn't know which tokens the reader has seen.
@@ -21,7 +21,10 @@ flow:
     - name: Server B
       does: Carries on from the last token sent.
 results:
-  - "The test sends 38 requests to vLLM v0.34.0 and cuts the connection after every event, first once and then twice in the same reply. All 730 replies had the same text, token IDs, finish reason and token counts as vLLM's own uncut answers. That took 880 resumes, 171 of them from the middle of a character."
+  - "On a GPU, I killed one of two vLLM servers in the middle of 60 replies from Qwen3-1.7B. All 60 finished with every token. With vLLM's batch-invariant mode on, 30 of 30 matched the uncut reply. With it off, 6 of 30 did, and the rest drifted to other tokens."
+  - "I also resumed 200 replies from three different points, one at a time and eight at a time. With the mode on, none of the 1,200 differed from the uncut reply. With it off, 48% to 97% did, depending on the point."
+  - "After a kill, the reader waited 70 to 84 ms for the next token with the mode on. The mode isn't free: vLLM wrote 62% to 65% fewer tokens a second."
+  - "On a CPU, the test sends 38 requests to vLLM v0.34.0 and cuts the connection after every event, first once and then twice in the same reply. All 730 replies had the same text, token IDs, finish reason and token counts as vLLM's own uncut answers. That took 880 resumes, 171 of them from the middle of a character."
   - "With the gateway's check of each join turned off, 15 of the first 100 replies had the prompt in the middle of the answer."
   - "10,000 seeded streams on detsim, each with at least one planned failure, matched the uninterrupted answers. The same checks catch seven bugs I put in on purpose."
   - "In 480 simulated failovers, most of the pause was the new server reading the prompt again. With 8,192 tokens to read, the median was 418 to 420 ms, or 8 to 9 ms if that server already had the prompt cached. The simulators charge 50 µs for each token that isn't cached."
@@ -35,8 +38,7 @@ struggles:
   - issue: "In the first session on EKS, one rolling restart answered 2 of 48 requests with a 502, although the same files had passed on my laptop. The old servers stopped two seconds after Kubernetes took them out of service, and the gateway may still have had their addresses from DNS."
     fix: "They now wait 10 seconds. The next session finished 297 of 297 replies, but its load ended before the old servers did, so it doesn't prove the fix. On a local cluster with the DNS settings of EKS, five restarts with 2 seconds failed 89 of 1,202 replies, and three with 10 seconds failed none of 1,033."
 next:
-  - "Compare with vLLM on a GPU, with several requests at once. Batching can change the last bits of a score there, and one request at a time on a CPU can't show that."
-  - "Measure the pause after a failure on a GPU. The 50 µs per token is my assumption."
+  - "Measure the pause with long prompts and with two GPUs on a busy server. So far the prompts were short and both servers shared one GPU."
   - "Repeat the restarts on EKS and keep the load running until the old servers are gone."
 ---
 ### Decisions
@@ -47,7 +49,7 @@ next:
 
 ### Limits
 
-- The comparison with vLLM ran on a CPU, with one server in both roles and one request at a time. Nothing has been measured on a GPU.
-- The reply is only identical with greedy decoding, no frequency or presence penalty, and the same image and flags on every server. With sampling on, the continuation is a valid reply but not the same one, because the random state restarts at the join.
+- The GPU test used one small model, short prompts and replies of 320 tokens. While I killed servers, no other request ran.
+- The reply is only identical with greedy decoding, no frequency or presence penalty, and the same image and flags on every server. On a GPU, it also needs vLLM's batch-invariant mode. With sampling on, the continuation is a valid reply but not the same one, because the random state restarts at the join.
 - A reply with a fixed JSON format can't be resumed once it has started. vLLM starts its grammar again for each request, so a cut one ends with an error.
 - It doesn't cover the reader's own connection dropping, or the gateway itself crashing.
