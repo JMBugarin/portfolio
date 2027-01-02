@@ -437,7 +437,7 @@ test('the page behind the scene wipes between the picture and its wireframe', { 
   }
   expect(await sky(620)).toBeGreaterThan(20)
   expect(await sky(1200)).toBeLessThan(0)
-  const wipe = page.getByRole('slider')
+  const wipe = page.getByRole('slider', { name: /wireframe/ })
   await wipe.press('End')
   await expect.poll(() => sky(1150)).toBeGreaterThan(20)
   await wipe.press('Home')
@@ -548,8 +548,8 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         if (reducedMotion === 'no-preference') await expect(scene).toHaveClass(/live/)
         await page.waitForTimeout(700)
         const box = (await scene.boundingBox())!
-        // The letters are coral, and only pale sand and the line of text on it may touch the bottom edge. The pause button sits at the right.
-        const strip = await page.screenshot({ fullPage: true, style: '.caption { visibility: hidden }', clip: { x: 0, y: box.y + box.height - 12, width: width * 0.8, height: 12 } })
+        // The letters are coral, and only pale sand and the line of text on it may touch the bottom edge. The pause button and the slider lie on the sand.
+        const strip = await page.screenshot({ fullPage: true, style: '.caption, .dial { visibility: hidden }', clip: { x: 0, y: box.y + box.height - 12, width: width * 0.8, height: 12 } })
         expect((await sharp(strip).stats()).channels[2]!.min, `${width}x${height}`).toBeGreaterThan(200)
         // Where the frame in site.css puts the top of the first row of letters
         const frame = (await page.locator('.frame').boundingBox())!
@@ -625,6 +625,40 @@ test('the sun goes down while the page changes theme', { tag: '@desktop' }, asyn
   await expect(page.locator('html')).not.toHaveClass(/switching/)
   const sky = async () => (await sharp(await page.screenshot({ clip: { x: 500, y: 0, width: 200, height: 60 } })).stats()).channels[2]!.mean
   await expect.poll(sky).toBeLessThan(90)
+})
+
+test('the slider takes the bay from day to night, and the hour stays on the next page', async ({ page }) => {
+  await page.goto('/')
+  const html = page.locator('html')
+  const dial = page.getByRole('slider', { name: 'Time of day' })
+  await expect(page.locator('.scene')).toHaveClass(/live/)
+  await expect(dial).toHaveValue('0')
+  const box = (await dial.boundingBox())!
+  const at = async (hour: number) => {
+    await page.mouse.move(box.x + 11 + hour * (box.width - 22), box.y + box.height / 2, { steps: 4 })
+    await page.waitForTimeout(300)
+  }
+  await at(0)
+  await page.mouse.down()
+  await at(0.5)
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  await expect(dial).toHaveAttribute('aria-valuetext', 'Sunset')
+  expect(await html.evaluate((el) => Number(el.style.getPropertyValue('--dim')))).toBeGreaterThan(0.9)
+  await at(0.7) // the page fades to dark, and the hand still holds the slider
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await at(0.9)
+  await page.mouse.up()
+  const hour = Number(await dial.inputValue())
+  expect(hour).toBeGreaterThan(0.85)
+
+  await page.goto('/projects/pacer/')
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await page.goto('/')
+  await expect(dial).toHaveValue(String(hour))
+  await dial.focus()
+  await page.keyboard.press('Home') // where the sun is
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  expect(await page.evaluate(() => localStorage.theme)).toBeUndefined()
 })
 
 // Sunrise and sunset at 36.96 N, 122 W from the US Naval Observatory, in UTC
