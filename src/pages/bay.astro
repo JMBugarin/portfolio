@@ -1,4 +1,5 @@
 ---
+import Dial from '../components/Dial.astro'
 import Flow from '../components/Flow.astro'
 import Scene from '../components/Scene.astro'
 import model from '../data/coast.json'
@@ -19,6 +20,7 @@ const size = Math.round(model.bytes / 1024)
       <Scene>
         <input class="wipe" type="range" min="0" max="100" value="56" aria-label="Where the finished picture ends and the wireframe starts" />
       </Scene>
+      <Dial />
       <div class="wrap pitch">
         <h1>How I made this</h1>
         <p class="running">Drag the handle to see the wireframe.</p>
@@ -84,7 +86,7 @@ const size = Math.round(model.bytes / 1024)
 
     <section class="wrap split running" aria-labelledby="try">
       <h2 id="try">Things to try</h2>
-      <p>Pull the boat along, or tap it to hear its horn. The page dims as the real sun goes down over the bay, turns dark at sunset and gets its light back in the morning. Tap the lighthouse to switch it yourself.</p>
+      <p>Pull the boat along, or tap it to hear its horn. The page dims as the real sun goes down over the bay, turns dark at sunset and gets its light back in the morning. Move the slider to pick the time yourself, or tap the lighthouse to switch between day and night.</p>
     </section>
   </article>
 </Base>
